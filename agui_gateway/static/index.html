@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost X2 Agents</title>
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="dot" aria-hidden="true"></span>
+      <h1>Ghost X2 Agents</h1>
+      <span class="pill" title="Nothing here can approve, spend, pause or publish">read-only</span>
+    </div>
+    <form id="connect" class="connect" autocomplete="off">
+      <label class="field">
+        <span>Agent</span>
+        <select id="agent">
+          <option value="marketing">Marketing</option>
+          <option value="finance">Finance</option>
+        </select>
+      </label>
+      <label class="field grow">
+        <span>Gateway token</span>
+        <input id="token" type="password" placeholder="AGUI_GATEWAY_TOKEN" spellcheck="false">
+      </label>
+    </form>
+  </header>
+
+  <main class="layout">
+    <section class="chat" aria-label="Conversation">
+      <div id="views" class="views" aria-label="Views"></div>
+      <ol id="transcript" class="transcript" aria-live="polite"></ol>
+      <form id="composer" class="composer">
+        <input id="message" type="text" placeholder="Ask, or type a view, e.g. attribution since=7daysago" autocomplete="off">
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="side" aria-label="Protocol">
+      <section class="panel">
+        <h2>Latest state <small>STATE_SNAPSHOT</small></h2>
+        <div id="state" class="state empty">No run yet.</div>
+      </section>
+      <section class="panel">
+        <h2>Event stream <small>AG-UI</small> <button id="clear-log" class="link" type="button">clear</button></h2>
+        <ol id="log" class="log"></ol>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

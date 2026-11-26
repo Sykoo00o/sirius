@@ -2,6 +2,8 @@
 
     POST /agui/{agent}     body: AG-UI RunAgentInput; response: AG-UI event stream (SSE)
     GET  /healthz          liveness only, no data
+    GET  /                 the dashboard page (static; holds no data, needs the token to do anything)
+    GET  /ui/{asset}       its script and stylesheet, from a fixed list
 
 Choosing a view, in order:
   1. `forwardedProps.view` (+ `forwardedProps.params`), for a dashboard button;
@@ -31,6 +33,7 @@ import logging
 import shlex
 import uuid
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -49,12 +52,27 @@ from ag_ui.core import (
 )
 from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from . import views as views_mod
 from .config import GatewaySettings, gateway_token
 
 log = logging.getLogger("agui_gateway")
+
+STATIC = Path(__file__).resolve().parent / "static"
+#: Served name -> (file, media type). Nothing else under static/ is reachable.
+ASSETS = {"app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "style.css": ("style.css", "text/css; charset=utf-8")}
+#: Same-origin only: no inline script, no third-party code, no framing.
+PAGE_HEADERS = {
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; "
+                                "connect-src 'self'; img-src 'self'; base-uri 'none'; "
+                                "form-action 'none'; frame-ancestors 'none'"),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+}
 
 
 def _authorise(authorization: str | None) -> None:
@@ -117,6 +135,18 @@ def create_app(settings: GatewaySettings | None = None, *,
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
         return {"ok": True, "phase": 0, "read_only": True}
+
+    @app.get("/")
+    def dashboard() -> Response:
+        return Response((STATIC / "index.html").read_bytes(), media_type="text/html; charset=utf-8",
+                        headers=PAGE_HEADERS)
+
+    @app.get("/ui/{asset}")
+    def ui_asset(asset: str) -> Response:
+        entry = ASSETS.get(asset)
+        if entry is None:
+            raise HTTPException(404, "not found")
+        return Response((STATIC / entry[0]).read_bytes(), media_type=entry[1], headers=PAGE_HEADERS)
 
     @app.post("/agui/{agent}")
     async def run_agent(agent: str, run: RunAgentInput, request: Request,

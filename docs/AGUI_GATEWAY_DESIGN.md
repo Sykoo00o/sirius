@@ -20,6 +20,27 @@ approve, spend, pause, publish, render, or change a switch.
  Telegram bot / supervisor: unchanged, still the only place a human approves.
 ```
 
+## 1a. Dashboard page (`GET /`)
+
+Open `http://127.0.0.1:8095/` while the gateway runs. The page is a small AG-UI client with no
+dependencies (`agui_gateway/static/`: `index.html`, `app.js`, `style.css`):
+
+* pick the agent, paste the gateway token (kept in `sessionStorage` for the tab only);
+* the agent's view buttons load from a silent `help` run; clicking one sends a run with
+  `forwardedProps.view`; the box sends free text (finance: chat; marketing: `view key=value`);
+* each run's events render as chat bubbles (`TEXT_MESSAGE_*`), a **Latest state** panel
+  (`STATE_SNAPSHOT`), error bubbles (`RUN_ERROR`), and a raw **Event stream** log of every event;
+* one `threadId` per agent per page load; earlier user/assistant turns go along as `messages`.
+
+The page and its assets hold no data and need the token to do anything. They are served from a fixed
+list (anything else under `/ui/` is 404) with `Content-Security-Policy: default-src 'none';
+script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'`, `nosniff`,
+`no-referrer`, `X-Frame-Options: DENY` and `no-store`. All server text is inserted with
+`textContent` (tested: no `innerHTML`/`eval` in the script).
+
+**Token in the browser is a localhost arrangement.** Before a public hostname, put Cloudflare Access
+in front and move the gateway token server-side (the page would then send no token at all).
+
 ## 2. Protocol use
 
 * **Request:** AG-UI `RunAgentInput` (`threadId`, `runId`, `messages`, `state`, `tools`, `context`,
@@ -65,7 +86,7 @@ Dates take `YYYY-MM-DD`, `today`, `yesterday` or `Ndaysago`. No view accepts a f
   is open and returns only `{"ok", "phase", "read_only"}`. FastAPI's docs/OpenAPI routes are off.
 * **Loopback by default** (`AGUI_GATEWAY_HOST=127.0.0.1`). Before any public hostname, put
   Cloudflare Access in front on the tunnel; a bearer token alone is not enough for a browser app.
-* **Read-only by construction:** two routes only; outbound HTTP is `GET`, except one `POST` to the
+* **Read-only by construction:** two API routes (plus the static page and two assets); outbound HTTP is `GET`, except one `POST` to the
   read-only `/chat/ask`; redirects not followed; `ask_issuer=false`; no approval, spend-gate or
   switch name appears in the package (tested).
 * **The browser is not an authority:** client `tools` and `state` are ignored, and `resume` is
@@ -102,8 +123,9 @@ plus the marketing agent's own `MARKETING_*` and the funnel's `FUNNEL_*` paths.
 1. **Finance chat: done.** `POST /chat/ask` on the finance agent + the gateway's `chat` fallback.
    The reply arrives whole (the finance chat loop returns one string), so it streams as a single
    `TEXT_MESSAGE_CONTENT`, not token by token.
-2. **Dashboard.** Next.js using `@ag-ui/client` `HttpAgent` (or CopilotKit) against this gateway,
-   behind Cloudflare Access. Server-side token, never shipped to the browser.
+2. **Dashboard: local version done** (`GET /`, see 1a). Next: deploy the gateway to the VPS behind a
+   Cloudflare Tunnel hostname with Cloudflare Access, token held server-side. A Next.js/CopilotKit
+   dashboard remains an option if the page outgrows a single file.
 3. **Approvals as interrupts.** A pending tier-2 spend ends a run with an interrupt outcome; the
    dashboard answers with `resume`; the gateway turns that into the same decision Telegram makes,
    on the same transaction row, through the finance agent's existing gate, with the logged-in user

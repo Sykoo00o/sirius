@@ -108,9 +108,46 @@ def test_unknown_agent_is_404():
     assert client().post("/agui/stripe", json=run_body("x"), headers=AUTH).status_code == 404
 
 
-def test_only_two_routes_exist():
+def test_only_these_routes_exist():
     routes = {(r.path, tuple(sorted(r.methods))) for r in create_app().routes if hasattr(r, "methods")}
-    assert routes == {("/healthz", ("GET",)), ("/agui/{agent}", ("POST",))}
+    assert routes == {("/healthz", ("GET",)), ("/agui/{agent}", ("POST",)), ("/", ("GET",)),
+                      ("/ui/{asset}", ("GET",))}
+
+
+# ---- dashboard page ---------------------------------------------------------
+
+def test_dashboard_page_is_static_and_locked_down():
+    r = client().get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp and "unsafe" not in csp
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["cache-control"] == "no-store"
+    assert "<script src=\"/ui/app.js\"" in r.text
+    assert "<script>" not in r.text and "http" not in r.text.split("<body>")[1], "no inline or remote code"
+
+
+def test_dashboard_holds_no_data_or_token(monkeypatch):
+    monkeypatch.setenv("META_ACCESS_TOKEN", "meta-secret-value")
+    page = client().get("/").text + client().get("/ui/app.js").text
+    assert TOKEN not in page and "meta-secret-value" not in page
+
+
+@pytest.mark.parametrize("asset, kind", [("app.js", "text/javascript"), ("style.css", "text/css")])
+def test_assets_are_served_with_types(asset, kind):
+    r = client().get(f"/ui/{asset}")
+    assert r.status_code == 200 and r.headers["content-type"].startswith(kind)
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("asset", ["index.html", "..%2Fserver.py", "../config.py", "app.js.map", ""])
+def test_only_listed_assets_are_reachable(asset):
+    assert client().get(f"/ui/{asset}").status_code == 404
+
+
+def test_client_script_never_writes_html():
+    js = (REPO / "agui_gateway" / "static" / "app.js").read_text()
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage"):
+        assert sink not in js, sink
 
 
 # ---- AG-UI shape ------------------------------------------------------------
