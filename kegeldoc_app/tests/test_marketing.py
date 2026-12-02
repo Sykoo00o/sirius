@@ -1,4 +1,4 @@
-"""Marketing email: opt-in consent, unsubscribe, audience sync, campaign drafts.
+"""Marketing email on Loops: opt-in consent, unsubscribe, contact sync, webhooks, campaign events.
 
 Guards the promises the privacy page and the plan make: the box starts unticked, only a tick
 records consent, an unsubscribe always wins until the person ticks again, only the address goes
@@ -8,7 +8,11 @@ one-click unsubscribe or from the receipts address.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
+import time
 import re
 import sqlite3
 import sys
@@ -25,6 +29,7 @@ if str(FUNNEL_ROOT) not in sys.path:
 from conftest import ANSWERS, get, post                          # noqa: E402
 
 SECRET = "unsub-test-secret"
+WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"loops-webhook-key").decode()
 
 
 @pytest.fixture()
@@ -32,6 +37,7 @@ def mkt_client(tmp_path, monkeypatch, request):
     monkeypatch.setenv("KD_UNSUB_SECRET", SECRET)
     monkeypatch.setenv("KD_OPS_TOKEN", "ops-test-token")
     monkeypatch.setenv("KD_MARKETING_ENABLED", "false")
+    monkeypatch.setenv("KD_LOOPS_WEBHOOK_SECRET", WEBHOOK_SECRET)
     return request.getfixturevalue("client")
 
 
@@ -142,29 +148,35 @@ def test_unsubscribe_wins_until_ticked_again(mkt_client):
     assert [e["event"] for e in store.events("back@example.com")] == ["unsubscribe", "opt_in"]
 
 
-# ---- audience sync -----------------------------------------------------------------------
+# ---- Loops contact sync ------------------------------------------------------------------
 
 class FakeTransport:
-    def __init__(self, fail: dict[tuple[str, str], int] | None = None):
-        self.calls: list[tuple[str, str, dict | None]] = []
+    def __init__(self, fail: dict[tuple[str, str], int] | None = None, error=None):
+        self.calls: list[tuple[str, str, dict | None, dict]] = []
         self.fail = fail or {}
+        self.error = error
 
-    def __call__(self, method, path, body):
-        self.calls.append((method, path, body))
+    def __call__(self, method, path, body, headers):
+        self.calls.append((method, path, body, headers))
         status = self.fail.get((method, path))
         if status:
             raise self.error(status, "nope")
-        return {"id": "c_1"}
+        return {"success": True}
 
 
-def _settings(main, **overrides):
-    return replace(main.settings, **overrides)
+def _live(main, **overrides):
+    return replace(main.settings, marketing_enabled=True, loops_api_key="k", **overrides)
+
+
+def _loops(m, **kwargs):
+    transport = FakeTransport(error=m.ProviderError, **kwargs)
+    return m.LoopsClient("k", list_id="list_1", transport=transport), transport
 
 
 def test_dry_run_makes_no_call_and_keeps_rows_pending(mkt_client):
     main = mkt_client.main
     main.consent.record_opt_in(email="a@example.com", visitor_key="v")
-    report = main.marketing.sync_audience(main.settings, main.consent)
+    report = main.marketing.sync_contacts(main.settings, main.consent)
     assert report.dry_run and "KD_MARKETING_ENABLED" in report.reason
     assert report.subscribed == ["a@example.com"]
     assert main.consent.get("a@example.com")["sync_state"] == "pending"
@@ -175,92 +187,113 @@ def test_live_sync_pushes_email_only_and_unsubscribes(mkt_client):
     main.consent.record_opt_in(email="in@example.com", visitor_key="v1")
     main.consent.record_opt_in(email="out@example.com", visitor_key="v2")
     main.consent.unsubscribe("out@example.com", source="link")
-    transport = FakeTransport()
-    transport.error = m.ProviderError
-    client = m.ResendAudience("key", "aud_1", transport=transport)
-    live = _settings(main, marketing_enabled=True, resend_api_key="k", resend_audience_id="aud_1")
-    report = m.sync_audience(live, main.consent, client)
+    client, transport = _loops(m)
+    report = m.sync_contacts(_live(main), main.consent, client)
     assert not report.dry_run and not report.errors
-    assert ("POST", "/audiences/aud_1/contacts",
-            {"email": "in@example.com", "unsubscribed": False}) in transport.calls
-    assert ("PATCH", "/audiences/aud_1/contacts/out%40example.com",
-            {"unsubscribed": True}) in transport.calls
-    for _, _, body in transport.calls:
-        assert set(body) <= {"email", "unsubscribed"}          # never any quiz data
+    assert ("PUT", "/v1/contacts/update",
+            {"email": "in@example.com", "subscribed": True, "source": "kegeldoc_email_step",
+             "mailingLists": {"list_1": True}}, {}) in transport.calls
+    assert ("PUT", "/v1/contacts/update",
+            {"email": "out@example.com", "subscribed": False}, {}) in transport.calls
+    for _, _, body, _ in transport.calls:
+        assert set(body) <= {"email", "subscribed", "source", "mailingLists"}
     assert main.consent.counts()["pending_sync"] == 0
-    # Nothing changed since, so a second run pushes nothing.
     transport.calls.clear()
-    m.sync_audience(live, main.consent, client)
+    m.sync_contacts(_live(main), main.consent, client)
     assert transport.calls == []
-
-
-def test_existing_contact_is_flipped_back_on(mkt_client):
-    main, m = mkt_client.main, mkt_client.main.marketing
-    main.consent.record_opt_in(email="again@example.com", visitor_key="v")
-    transport = FakeTransport(fail={("POST", "/audiences/aud_1/contacts"): 409})
-    transport.error = m.ProviderError
-    live = _settings(main, marketing_enabled=True, resend_api_key="k", resend_audience_id="aud_1")
-    m.sync_audience(live, main.consent, m.ResendAudience("k", "aud_1", transport=transport))
-    assert transport.calls[-1] == ("PATCH", "/audiences/aud_1/contacts/again%40example.com",
-                                   {"unsubscribed": False})
 
 
 def test_failed_push_stays_retryable(mkt_client):
     main, m = mkt_client.main, mkt_client.main.marketing
     main.consent.record_opt_in(email="err@example.com", visitor_key="v")
-    transport = FakeTransport(fail={("POST", "/audiences/aud_1/contacts"): 500})
-    transport.error = m.ProviderError
-    live = _settings(main, marketing_enabled=True, resend_api_key="k", resend_audience_id="aud_1")
-    report = m.sync_audience(live, main.consent, m.ResendAudience("k", "aud_1", transport=transport))
+    client, _ = _loops(m, fail={("PUT", "/v1/contacts/update"): 500})
+    report = m.sync_contacts(_live(main), main.consent, client)
     assert report.errors and main.consent.get("err@example.com")["sync_state"] == "error"
     assert [r["email"] for r in main.consent.pending_sync()] == ["err@example.com"]
 
 
-def test_ops_route_needs_token(mkt_client):
-    assert mkt_client.request("POST", "/ops/sync-audience").status_code == 403
-    bad = mkt_client.request("POST", "/ops/sync-audience", headers={"x-ops-token": "wrong"})
-    assert bad.status_code == 403
-    ok = mkt_client.request("POST", "/ops/sync-audience",
-                            headers={"x-ops-token": "ops-test-token"})
-    assert ok.status_code == 200 and ok.json()["dry_run"] is True
+def test_ops_routes_need_token(mkt_client):
+    for path in ("/ops/sync-contacts", "/ops/fire-campaigns"):
+        assert mkt_client.request("POST", path).status_code == 403
+        assert mkt_client.request("POST", path,
+                                  headers={"x-ops-token": "wrong"}).status_code == 403
+        ok = mkt_client.request("POST", path, headers={"x-ops-token": "ops-test-token"})
+        assert ok.status_code == 200 and ok.json()["dry_run"] is True, path
 
 
 def test_ops_route_refuses_without_configured_token(client):
-    assert client.request("POST", "/ops/sync-audience",
+    assert client.request("POST", "/ops/sync-contacts",
                           headers={"x-ops-token": ""}).status_code == 503
 
 
-# ---- campaigns -----------------------------------------------------------------------------
+# ---- Loops webhooks ----------------------------------------------------------------------
 
-def _mkt_settings(main):
-    return _settings(main, marketing_from="hello@news.kegeldoc.fit",
-                     email_from="billing@kegeldoc.fit", unsub_secret=SECRET,
-                     public_url="https://kegeldoc.fit")
-
-
-def test_campaign_emails_carry_one_click_unsubscribe(mkt_client):
-    main, m = mkt_client.main, mkt_client.main.marketing
-    s = _mkt_settings(main)
-    emails = [m.abandoned_checkout_email(s, email="x@example.com", step=step, price_line="P.")
-              for step in ("1h", "24h")]
-    emails += [m.winback_email(s, email="x@example.com", step=step) for step in ("14d", "30d")]
-    token = m.unsubscribe_token("x@example.com", SECRET)
-    for email in emails:
-        assert email.headers["List-Unsubscribe"] == f"<https://kegeldoc.fit/u/{token}>"
-        assert email.headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
-        assert f"/u/{token}" in email.text
-        assert not main.claims.violations(email.text), email.subject
-    assert "hello@news.kegeldoc.fit" in m.marketing_sender(s)
+def _signed(payload: dict, *, webhook_id="msg_1", secret=WEBHOOK_SECRET, stamp=None):
+    body = json.dumps(payload).encode()
+    stamp = str(int(time.time()) if stamp is None else stamp)
+    key = base64.b64decode(secret[len("whsec_"):])
+    sig = base64.b64encode(hmac.new(key, f"{webhook_id}.{stamp}.".encode() + body,
+                                    hashlib.sha256).digest()).decode()
+    return body, {"webhook-id": webhook_id, "webhook-timestamp": stamp,
+                  "webhook-signature": f"v1,old v1,{sig}", "content-type": "application/json"}
 
 
-def test_marketing_sender_refuses_receipts_address(mkt_client):
-    main, m = mkt_client.main, mkt_client.main.marketing
-    with pytest.raises(RuntimeError):
-        m.marketing_sender(_settings(main, marketing_from="billing@kegeldoc.fit",
-                                     email_from="billing@kegeldoc.fit"))
-    with pytest.raises(RuntimeError):
-        m.marketing_sender(_settings(main, marketing_from=""))
+def _post_webhook(client, body, headers):
+    return client.request("POST", "/webhooks/loops", content=body, headers=headers)
 
+
+def test_webhook_unsubscribe_is_recorded_and_not_pushed_back(mkt_client):
+    main = mkt_client.main
+    main.consent.record_opt_in(email="w@example.com", visitor_key="v")
+    body, headers = _signed({"eventName": "email.unsubscribed",
+                             "contactIdentity": {"email": "W@example.com", "id": "c1"}})
+    response = _post_webhook(mkt_client, body, headers)
+    assert response.status_code == 200 and response.json()["result"].startswith("unsubscribed")
+    row = main.consent.get("w@example.com")
+    assert row["unsubscribed_at"] and row["unsub_source"] == "loops:email.unsubscribed"
+    assert row["sync_state"] == "synced"          # Loops already knows
+    again = _post_webhook(mkt_client, body, headers)
+    assert again.json()["result"] == "duplicate"
+
+
+@pytest.mark.parametrize("event", ["email.hardBounced", "email.spamReported",
+                                   "contact.unsubscribed"])
+def test_bounce_and_complaint_unsubscribe(mkt_client, event):
+    main = mkt_client.main
+    main.consent.record_opt_in(email="b@example.com", visitor_key="v")
+    body, headers = _signed({"eventName": event, "contactIdentity": {"email": "b@example.com"}},
+                            webhook_id=f"msg_{event}")
+    assert _post_webhook(mkt_client, body, headers).status_code == 200
+    assert not main.consent.is_subscribed("b@example.com")
+
+
+def test_webhook_resubscribe(mkt_client):
+    main = mkt_client.main
+    main.consent.unsubscribe("r@example.com", source="link")
+    body, headers = _signed({"eventName": "email.resubscribed",
+                             "contactIdentity": {"email": "r@example.com"}})
+    assert _post_webhook(mkt_client, body, headers).status_code == 200
+    assert main.consent.is_synced_subscriber("r@example.com")
+
+
+def test_webhook_rejects_bad_signature_and_stale_timestamp(mkt_client):
+    payload = {"eventName": "email.unsubscribed", "contactIdentity": {"email": "x@example.com"}}
+    body, headers = _signed(payload, secret="whsec_" + base64.b64encode(b"other").decode())
+    assert _post_webhook(mkt_client, body, headers).status_code == 401
+    body, headers = _signed(payload, stamp=int(time.time()) - 3600)
+    assert _post_webhook(mkt_client, body, headers).status_code == 401
+    body, headers = _signed(payload)
+    headers.pop("webhook-id")
+    assert _post_webhook(mkt_client, body, headers).status_code == 401
+    assert mkt_client.main.consent.get("x@example.com") is None
+
+
+def test_webhook_without_secret_refuses(client):
+    body, headers = _signed({"eventName": "email.unsubscribed"})
+    assert _post_webhook(client, body, headers).status_code == 503
+
+
+# ---- campaign events -------------------------------------------------------------------------
 
 def _seed_checkout_view(db: Path, visitor: str, email: str, at: datetime) -> None:
     with sqlite3.connect(db) as conn:
@@ -273,40 +306,75 @@ def _seed_checkout_view(db: Path, visitor: str, email: str, at: datetime) -> Non
             "values (?, ?, 'checkout_viewed', 'x')", (visitor, at.isoformat()))
 
 
-def test_abandoned_checkout_only_to_opted_in_and_deduped(mkt_client):
+def _subscribe_synced(main, email, visitor="v"):
+    main.consent.record_opt_in(email=email, visitor_key=visitor)
+    row = main.consent.get(email)
+    main.consent.mark_synced(email, ok=True, detail="", seen_updated_at=row["updated_at"])
+
+
+def test_abandoned_checkout_only_to_synced_subscribers(mkt_client):
     main, m = mkt_client.main, mkt_client.main.marketing
-    s = _mkt_settings(main)
+    s = main.settings
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    two_hours_ago = now - timedelta(hours=2)
-    _seed_checkout_view(s.database_abspath, "va", "yes@example.com", two_hours_ago)
-    _seed_checkout_view(s.database_abspath, "vb", "no@example.com", two_hours_ago)
-    main.consent.record_opt_in(email="yes@example.com", visitor_key="va")
-    due = m.due_campaign_emails(s, main.consent, price_line="P.", now=now)
-    assert [(c, step, e.to) for c, step, e in due] == [
-        ("abandoned_checkout", "1h", "yes@example.com")]
-    for _, _, email in due:
-        assert "control" not in email.text            # quiz answers never quoted
-    assert main.consent.record_send("yes@example.com", "abandoned_checkout", "1h")
-    assert m.due_campaign_emails(s, main.consent, price_line="P.", now=now) == []
-    main.consent.unsubscribe("yes@example.com", source="link")
-    assert m.due_campaign_emails(s, main.consent, price_line="P.",
-                                 now=now + timedelta(hours=23)) == []
+    for visitor, address in (("va", "yes@example.com"), ("vb", "no@example.com"),
+                             ("vc", "unsynced@example.com")):
+        _seed_checkout_view(s.database_abspath, visitor, address, now - timedelta(hours=2))
+    _subscribe_synced(main, "yes@example.com", "va")
+    main.consent.record_opt_in(email="unsynced@example.com", visitor_key="vc")
+    due = m.due_campaign_events(s, main.consent, price_line="$1 today", now=now)
+    assert [(e.name, e.email) for e in due] == [("kd_abandoned_checkout_1h", "yes@example.com")]
+    assert due[0].properties == {"resumeUrl": f"{s.public_url}/preview",
+                                 "priceLine": "$1 today."}
+    assert "control" not in json.dumps(due[0].properties)    # quiz answers never leave
+
+
+def test_fire_dry_run_then_live_claims_and_dedupes(mkt_client):
+    main, m = mkt_client.main, mkt_client.main.marketing
+    now = datetime.now(timezone.utc)
+    _seed_checkout_view(main.settings.database_abspath, "va", "yes@example.com",
+                        now - timedelta(hours=2))
+    _subscribe_synced(main, "yes@example.com", "va")
+    dry = m.fire_campaign_events(_live(main), main.consent, price_line="P", now=now)
+    assert dry.dry_run and "KD_CAMPAIGNS_ENABLED" in dry.reason and len(dry.fired) == 1
+    client, transport = _loops(m)
+    live = _live(main, campaigns_enabled=True)
+    report = m.fire_campaign_events(live, main.consent, price_line="P", now=now, client=client)
+    assert report.fired == ["kd_abandoned_checkout_1h -> yes@example.com"]
+    method, path, body, headers = transport.calls[0]
+    assert (method, path, body["eventName"]) == ("POST", "/v1/events/send",
+                                                 "kd_abandoned_checkout_1h")
+    assert headers["Idempotency-Key"] == "kd_abandoned_checkout_1h:yes@example.com"
+    transport.calls.clear()
+    m.fire_campaign_events(live, main.consent, price_line="P", now=now, client=client)
+    assert transport.calls == []
+
+
+def test_failed_event_is_released_for_retry(mkt_client):
+    main, m = mkt_client.main, mkt_client.main.marketing
+    now = datetime.now(timezone.utc)
+    _seed_checkout_view(main.settings.database_abspath, "va", "yes@example.com",
+                        now - timedelta(hours=2))
+    _subscribe_synced(main, "yes@example.com", "va")
+    client, _ = _loops(m, fail={("POST", "/v1/events/send"): 500})
+    live = _live(main, campaigns_enabled=True)
+    report = m.fire_campaign_events(live, main.consent, price_line="P", now=now, client=client)
+    assert report.errors and not report.fired
+    assert not main.consent.already_sent("yes@example.com", "abandoned_checkout", "1h")
 
 
 def test_buyers_get_no_abandoned_checkout(mkt_client):
     main, m = mkt_client.main, mkt_client.main.marketing
-    s = _mkt_settings(main)
     now = datetime.now(timezone.utc)
-    _seed_checkout_view(s.database_abspath, "vp", "paid@example.com", now - timedelta(hours=2))
-    main.consent.record_opt_in(email="paid@example.com", visitor_key="vp")
+    _seed_checkout_view(main.settings.database_abspath, "vp", "paid@example.com",
+                        now - timedelta(hours=2))
+    _subscribe_synced(main, "paid@example.com", "vp")
     main.billing_store.upsert_subscription(visitor_key="vp", status="trialing",
                                            email="paid@example.com")
-    assert m.due_campaign_emails(s, main.consent, price_line="P.", now=now) == []
+    assert m.due_campaign_events(main.settings, main.consent, price_line="P", now=now) == []
 
 
 def test_winback_after_cancellation_only(mkt_client):
     main, m = mkt_client.main, mkt_client.main.marketing
-    s = _mkt_settings(main)
     now = datetime.now(timezone.utc)
     ended = (now - timedelta(days=15)).replace(microsecond=0).isoformat()
     main.billing_store.upsert_subscription(visitor_key="w1", status="canceled",
@@ -316,9 +384,16 @@ def test_winback_after_cancellation_only(mkt_client):
     main.billing_store.upsert_subscription(visitor_key="w3", status="active",
                                            email="stay@example.com")
     for address in ("gone@example.com", "stay@example.com"):
-        main.consent.record_opt_in(email=address, visitor_key="w")
-    due = m.due_campaign_emails(s, main.consent, price_line="P.", now=now)
-    assert [(c, step, e.to) for c, step, e in due] == [("winback", "14d", "gone@example.com")]
+        _subscribe_synced(main, address)
+    due = m.due_campaign_events(main.settings, main.consent, price_line="P", now=now)
+    assert [(e.name, e.email) for e in due] == [("kd_winback_14d", "gone@example.com")]
+
+
+def test_campaign_drafts_pass_claims_guardrail(mkt_client):
+    drafts = (FUNNEL_ROOT / "docs" / "EMAIL_CAMPAIGN_DRAFTS.md").read_text()
+    bodies = "\n".join(re.findall(r"```\n(.*?)```", drafts, flags=re.DOTALL))
+    assert bodies.count("Hi there") == 4
+    assert not mkt_client.main.claims.violations(bodies)
 
 
 def test_privacy_page_states_opt_in(mkt_client):

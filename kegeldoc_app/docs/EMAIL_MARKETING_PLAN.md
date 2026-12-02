@@ -1,65 +1,40 @@
-# kegeldoc email marketing — plan (draft for approval, 2026-12-02)
+# kegeldoc email marketing — plan (approved 2026-12-02, revised for Resend + Loops)
 
-Nothing here sends mail or creates provider resources until you say so.
+Sirius-wide split: **Resend = transactional** (receipts, renewal notices, decline, cancellation,
+over `FUNNEL_SMTP_URL` from `billing@kegeldoc.fit`). **Loops = marketing** (contacts, campaigns,
+loops). Nothing mails until the operator enables it and publishes the loop in Loops.
 
-## 1. Consent capture (`POST /email`)
-- Add an **unticked** checkbox under the email field on `templates/email.html`:
-  "Send me tips and offers from kegeldoc. Unsubscribe any time." (wording is yours to edit).
-- New table `marketing_consent` in the existing responses SQLite file (`storage.py`):
-  `email` (lower-cased, primary key), `visitor_key`, `opted_in` (0/1), `consent_text` (the exact
-  checkbox wording shown), `consent_at`, `source` (`email_step`), `ip`, `user_agent`,
-  `unsubscribed_at`, `unsub_source`, `synced_at`, `sync_state`.
-- Ticked → row with `opted_in=1, consent_at=now`. Unticked → no opt-in recorded (an existing
-  opt-in is never cleared by an unticked resubmit, and never set by a default).
-- An unsubscribe always wins: once `unsubscribed_at` is set, a later tick only re-opts in with a
-  new timestamp if the person ticks the box again themselves.
-- Transactional mail (receipt, renewal notice, decline, cancellation) is untouched and ignores
-  this table entirely.
-- Privacy page: one added line saying marketing email is opt-in and how to stop it.
+## 1. Consent capture (`POST /email`) — built
+- Unticked checkbox: "Send me tips and offers from kegeldoc by email. Unsubscribe any time."
+- A tick writes `marketing_consent` (wording, timestamp, IP, user agent) plus an audit row in
+  `marketing_consent_events` (responses SQLite). Unticked records nothing. Transactional mail
+  never reads this.
+- Privacy page states marketing is opt-in and only the address goes to the sending service.
 
-## 2. Separate sending identity
-- Marketing sends from `hello@news.kegeldoc.fit` (subdomain verified in Resend, own DKIM/SPF/
-  return-path; DMARC `p=none` to start). `billing@kegeldoc.fit` stays receipts/notices only.
-- New env vars (none hard-coded): `KD_MARKETING_FROM`, `KD_MARKETING_REPLY_TO`
-  (support@kegeldoc.fit), `RESEND_API_KEY`, `RESEND_AUDIENCE_ID`, `KD_UNSUB_SECRET`
-  (HMAC key for unsubscribe links), `KD_MARKETING_ENABLED` (default `false`).
-- **Your steps (I will not do these without your go-ahead):** add `news.kegeldoc.fit` in Resend,
-  add its DNS records in Cloudflare, create a Resend Audience, create a send-scoped API key.
+## 2. Sending identity — operator, in Loops
+- kegeldoc's own Loops team; sending subdomain e.g. `mail.kegeldoc.fit` (Loops' SPF/DKIM/MX,
+  separate from Resend's `send.` records). `billing@` stays on Resend for receipts only.
 
-## 3. Audience sync + unsubscribe
-- New module `kegeldoc_app/marketing.py`:
-  - `sync_audience()` pushes opted-in, not-unsubscribed contacts to the Resend Audience
-    (`POST /audiences/{id}/contacts`), and marks unsubscribed ones `unsubscribed: true` there.
-    Idempotent; records `synced_at`/`sync_state` per row. With `KD_MARKETING_ENABLED=false` or
-    no key it is a dry run that reports what it would push.
-  - Only the email address goes to Resend. **No quiz answers** (the privacy page promises the
-    sexual/bladder-health answers are not used for advertising, so segmentation stays off them).
-- Ops route `POST /ops/sync-audience` (same pattern as `/ops/send-notices`, same auth).
-- Unsubscribe: `GET /u/{token}` (confirm page) and `POST /u/{token}` (RFC 8058 one-click),
-  token = HMAC of the email, no login. Sets `unsubscribed_at` locally first, then flags it in
-  Resend on the next sync. Every marketing email carries
-  `List-Unsubscribe: <https://kegeldoc.fit/u/{token}>, <mailto:unsubscribe@news.kegeldoc.fit>` and
-  `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, plus a visible footer link.
-- Resend webhook for bounces/complaints → treated as unsubscribe (optional, phase 2; needs a
-  webhook secret you would create).
+## 3. Contact sync + unsubscribe — built
+- `POST /ops/sync-contacts` (`X-Ops-Token`): `PUT /v1/contacts/update` with
+  `{email, subscribed, source, mailingLists}` only. Dry run unless `KD_MARKETING_ENABLED` and
+  `KD_LOOPS_API_KEY`.
+- `POST /webhooks/loops` (signature-checked, 300 s tolerance, deduped by webhook id):
+  unsubscribe / hard bounce / spam report / contact.unsubscribed → local unsubscribe;
+  `email.resubscribed` → opt-in. A later sync never resubscribes anyone Loops dropped.
+- Loops puts its own unsubscribe link in every email; `/u/{token}` stays as a fallback.
 
-## 4. First campaigns (drafts only)
-- Builders in `marketing.py` return `Email` objects (same pattern as `mailer.py`) and a
-  `scripts/preview_campaigns.py` writes them to the outbox as `.eml` for you to read.
-- **Abandoned checkout**: opted-in visitors with an email and a `checkout_viewed` but no `paid`
-  row, 1 h and 24 h later (2 emails max). Price wording comes from `claims.price_line` so it
-  cannot drift from the paywall.
-- **Win-back**: cancelled subscribers who opted in, ~14 and ~30 days after access ends.
-- Copy is generic (no health answers quoted), and every medical-sounding line is flagged for
-  your review. Sending is a separate step that needs your explicit approval per campaign.
+## 4. Campaigns — built (events), copy drafted for review
+- The app decides who and when; Loops holds the copy. Events: `kd_abandoned_checkout_1h`,
+  `kd_abandoned_checkout_24h`, `kd_winback_14d`, `kd_winback_30d`. Properties are links and
+  the price line only. Drafts: `docs/EMAIL_CAMPAIGN_DRAFTS.md`.
+- `POST /ops/fire-campaigns` (`X-Ops-Token`): dry run unless `KD_CAMPAIGNS_ENABLED` too. Only
+  to subscribers already synced; each step claimed once, released on failure; Idempotency-Key.
+- No timer is installed for either route.
 
-## Tests
-- Checkbox renders unticked; unticked submit records nothing; ticked records timestamp + text.
-- Unsubscribe token round-trip, bad token rejected, one-click POST works, unsubscribe beats
-  later sync, re-tick after unsubscribe.
-- Sync selects only opted-in & not-unsubscribed; dry-run makes no HTTP call; payload holds
-  email only; HTTP layer mocked.
-- Campaign emails carry List-Unsubscribe headers and the marketing From, never `billing@`.
-
-## Out of scope until you approve
-Creating Resend domain/audience/key/webhook, DNS changes, deploy, any real send.
+## Operator steps before go-live
+Create the Loops team, verify the sending domain, create the API key, the webhook
+(`https://kegeldoc.fit/webhooks/loops`, events: email.unsubscribed, email.resubscribed,
+email.hardBounced, email.spamReported, contact.unsubscribed) and optionally a list; build the
+four loops from the drafts; set the env vars; deploy; send one test to check the unsubscribe
+link and List-Unsubscribe header; then enable the switches.

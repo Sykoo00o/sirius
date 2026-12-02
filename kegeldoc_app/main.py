@@ -1738,15 +1738,46 @@ def _ops_authorised(request: Request) -> JSONResponse | None:
     return None
 
 
-@app.post("/ops/sync-audience")
-async def sync_audience(request: Request) -> JSONResponse:
-    """Push consent changes to the Resend audience. Dry run unless KD_MARKETING_ENABLED and
-    the key and audience id are all set."""
+@app.post("/ops/sync-contacts")
+async def sync_contacts(request: Request) -> JSONResponse:
+    """Push consent changes to Loops. Dry run unless KD_MARKETING_ENABLED and
+    KD_LOOPS_API_KEY are both set."""
     if refused := _ops_authorised(request):
         return refused
     report = await anyio.to_thread.run_sync(
-        lambda: marketing.sync_audience(settings, consent))
+        lambda: marketing.sync_contacts(settings, consent))
     return JSONResponse({**report.as_dict(), "counts": consent.counts()})
+
+
+@app.post("/ops/fire-campaigns")
+async def fire_campaigns(request: Request) -> JSONResponse:
+    """Send due campaign events to Loops. Dry run (lists who would get what) unless
+    KD_CAMPAIGNS_ENABLED is on as well. Mail only goes if the matching loop is published."""
+    if refused := _ops_authorised(request):
+        return refused
+    price_line = build_copy(settings).price_line
+    report = await anyio.to_thread.run_sync(
+        lambda: marketing.fire_campaign_events(settings, consent, price_line=price_line))
+    return JSONResponse(report.as_dict())
+
+
+@app.post("/webhooks/loops")
+async def loops_webhook(request: Request) -> JSONResponse:
+    """Unsubscribes, bounces and spam reports from Loops, so a later sync never resubscribes
+    anyone Loops has taken off the list."""
+    body = await request.body()
+    headers = {key.lower(): value for key, value in request.headers.items()}
+    try:
+        marketing.verify_loops_webhook(settings.loops_webhook_secret, headers, body)
+        payload = json.loads(body or b"{}")
+    except marketing.WebhookError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=exc.status)
+    except ValueError:
+        return JSONResponse({"error": "body is not JSON"}, status_code=400)
+    result = await anyio.to_thread.run_sync(
+        lambda: marketing.handle_loops_webhook(consent, headers["webhook-id"], payload))
+    log.info("loops webhook %s: %s", headers["webhook-id"], result)
+    return JSONResponse({"received": True, "result": result})
 
 
 # ---------------------------------------------------------------------------

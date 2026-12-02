@@ -215,15 +215,19 @@ class FunnelSettings:
     support_email: str = ""
 
     # ---- marketing email (opt-in only; see docs/EMAIL_MARKETING_PLAN.md) -------
-    #: Off by default: with this false the audience sync is a dry run that reports what it would
-    #: push, and nothing talks to the provider. Transactional mail ignores every field below.
+    #: Marketing runs on Loops (transactional stays on Resend SMTP). Off by default: with this
+    #: false the contact sync is a dry run that reports what it would push, and nothing talks
+    #: to Loops. Transactional mail ignores every field below.
     marketing_enabled: bool = False
-    #: The marketing sender, on its own subdomain so a complaint about a newsletter cannot hurt
-    #: the deliverability of `email_from` (receipts and renewal notices).
-    marketing_from: str = ""
-    marketing_reply_to: str = ""
-    resend_api_key: str = ""
-    resend_audience_id: str = ""
+    #: Separate switch for campaign events (abandoned checkout, win-back). A Loops loop only
+    #: mails when it is published in Loops *and* this is on, so each is its own approval.
+    campaigns_enabled: bool = False
+    #: One Loops team per brand: this key, its sending domain and its audience are kegeldoc's.
+    loops_api_key: str = ""
+    #: Optional mailing list id; opted-in contacts are added to it.
+    loops_list_id: str = ""
+    #: Signing secret for `POST /webhooks/loops` (Settings -> Webhooks in Loops).
+    loops_webhook_secret: str = ""
     #: HMAC key for unsubscribe links. Must be stable across restarts, or every link already in
     #: an inbox stops working, so there is no generate-at-boot fallback.
     unsub_secret: str = ""
@@ -295,11 +299,10 @@ class FunnelSettings:
             session_secret=os.getenv("FUNNEL_SESSION_SECRET", ""),
             support_email=os.getenv("FUNNEL_SUPPORT_EMAIL", ""),
             marketing_enabled=_flag("KD_MARKETING_ENABLED"),
-            marketing_from=os.getenv("KD_MARKETING_FROM", "").strip(),
-            marketing_reply_to=os.getenv("KD_MARKETING_REPLY_TO", "").strip(),
-            resend_api_key=(os.getenv("KD_RESEND_API_KEY", "")
-                            or os.getenv("RESEND_API_KEY", "")).strip(),
-            resend_audience_id=os.getenv("KD_RESEND_AUDIENCE_ID", "").strip(),
+            campaigns_enabled=_flag("KD_CAMPAIGNS_ENABLED"),
+            loops_api_key=os.getenv("KD_LOOPS_API_KEY", "").strip(),
+            loops_list_id=os.getenv("KD_LOOPS_LIST_ID", "").strip(),
+            loops_webhook_secret=os.getenv("KD_LOOPS_WEBHOOK_SECRET", "").strip(),
             unsub_secret=os.getenv("KD_UNSUB_SECRET", "").strip(),
             ops_token=os.getenv("KD_OPS_TOKEN", "").strip(),
         )
