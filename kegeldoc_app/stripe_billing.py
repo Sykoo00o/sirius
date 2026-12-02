@@ -313,13 +313,10 @@ class StripeClient:
                     },
                 },
             ],
-            "invoice_creation": {"enabled": True, "invoice_data": {
-                "custom_fields": [
-                    {"name": "Renewal", "value": (
-                        f"Renews at {rebill_amount_minor / 100:.2f} {currency.upper()} "
-                        f"monthly after the {trial_days}-day trial")},
-                ],
-            }},
+            # No `invoice_creation` here: Stripe accepts it only in `payment` mode and answers
+            # a subscription session that sends it with a 400, so no checkout ever opened.
+            # Subscription mode makes its own invoices, and the renewal terms still reach
+            # Stripe's receipt through the trial line's description above.
             "metadata": metadata or {},
         }
         return self.post("/checkout/sessions", body)

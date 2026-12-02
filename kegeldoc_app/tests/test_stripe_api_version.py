@@ -46,3 +46,22 @@ def test_a_charge_event_ignores_invoice_parents():
                                  "parent": {"subscription_details": {"subscription": "sub_no"}}}}}
     summary = event_from_webhook(event)
     assert summary["subscription_id"] == "" and summary["visitor_key"] == "v-x"
+
+
+def test_a_subscription_session_never_asks_for_invoice_creation(monkeypatch):
+    # Stripe rejects `invoice_creation` outside `payment` mode with a 400, which is what kept
+    # every live checkout from opening.
+    import time
+
+    from stripe_billing import FunnelKeys, StripeClient
+
+    client = StripeClient(FunnelKeys(secret="sk_test_x", publishable="pk_test_x", webhook_secret=""))
+    sent = {}
+    monkeypatch.setattr(client, "post", lambda path, body, **kw: sent.update(path=path, body=body) or {})
+    client.create_checkout_session(
+        success_url="https://x/ok", cancel_url="https://x/no", customer_email="a@b.co",
+        client_reference_id="v", trial_amount_minor=299, trial_days=7,
+        rebill_amount_minor=2499, currency="usd", trial_end_epoch=int(time.time()) + 86400)
+    assert sent["path"] == "/checkout/sessions"
+    assert sent["body"]["mode"] == "subscription"
+    assert "invoice_creation" not in sent["body"]
