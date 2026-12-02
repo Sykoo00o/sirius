@@ -126,6 +126,16 @@ codec = SessionCodec(settings.session_secret)
 #: before the key was added. Construction errors still surface, on the page built to show them.
 billing = billing_module.BillingService(settings, billing_store, mailer, None,
                                        telemetry=events_store)
+# Armed once at start as well. Only `/health`, the webhook and the notice job used to set the
+# client, so after every restart `/checkout/start`, `/checkout/complete` and the cancel buttons
+# saw None ("Checkout is not taking cards right now") until someone happened to open one of
+# those first. Settings only change with a restart, so start-up is when the answer is known. A
+# misconfigured key is logged rather than raised, so the site still serves and `/health` shows
+# the error.
+try:
+    billing.client = stripe_billing.client_for(settings)
+except stripe_billing.StripeError as exc:  # pragma: no cover - surfaced on /health
+    log.error("Stripe client not armed at start: %s", exc)
 
 #: Has this process shown a member a renewal date read from the provider? Process-local on
 #: purpose, and named to be read in `billing_readiness`: after a restart the answer is no, and an

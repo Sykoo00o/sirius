@@ -65,3 +65,20 @@ def test_a_subscription_session_never_asks_for_invoice_creation(monkeypatch):
     assert sent["path"] == "/checkout/sessions"
     assert sent["body"]["mode"] == "subscription"
     assert "invoice_creation" not in sent["body"]
+
+
+def test_checkout_is_armed_right_after_start_without_visiting_health(tmp_path):
+    # Regression: the client used to be set only by /health, the webhook and the notice job,
+    # so the first checkout after every restart failed with "not taking cards right now".
+    from conftest import make_client
+
+    client = make_client({
+        "FUNNEL_DB_PATH": str(tmp_path / "funnel.sqlite3"),
+        "FUNNEL_BILLING_DB_PATH": str(tmp_path / "billing.sqlite3"),
+        "FUNNEL_EMAIL_OUTBOX": str(tmp_path / "outbox"),
+        "FUNNEL_METRICS_CSV": str(tmp_path / "m.csv"),
+        "FUNNEL_SESSION_SECRET": "test-secret-value", "FUNNEL_PREVIEW_MODE": "local",
+        "FUNNEL_CHARGES_ENABLED": "true", "STRIPE_SECRET_KEY_FUNNEL": "sk_test_x",
+        "STRIPE_PUBLISHABLE_KEY_FUNNEL": "pk_test_x", "FUNNEL_STRIPE_MODE": "test"})
+    from conftest import APP_MODULE_KEY
+    assert getattr(client.app, APP_MODULE_KEY).billing.client is not None
