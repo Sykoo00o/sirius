@@ -23,7 +23,10 @@ ingress:
   # Leave whatever the live file already has for the engine here, untouched.
 
   # --- NEW: the Lane C funnel -------------------------------------------------
-  - hostname: funnel.example.com          # <-- replace, and set FUNNEL_PUBLIC_URL to match
+  # Daygo. FUNNEL_PUBLIC_URL must be https://daygo.fit to match. The DNS record for daygo.fit is
+  # created in the Cloudflare dashboard (CNAME @ -> <tunnel-id>.cfargotunnel.com, proxied), not
+  # with `cloudflared tunnel route dns`: the host's cert.pem is scoped to another zone.
+  - hostname: daygo.fit
     service: http://127.0.0.1:8090
     # Under originRequest, and SINGULAR: `keepAliveTimeout`. Two earlier spellings in this very file
     # were wrong and cloudflared told us so only as a soft "unused keys" warning that still exits 0:
@@ -34,6 +37,13 @@ ingress:
     # the others. A soft warning that exits 0 is the dangerous kind of wrong: `ingress rule` still
     # matches the host and routes correctly with the field ignored, so the tunnel WORKS and nothing
     # screams that your keep-alive tuning silently never applied.
+    originRequest:
+      keepAliveTimeout: 90s
+
+  # www.daygo.fit reaches the same app; set a Cloudflare Redirect Rule www -> apex (301) so
+  # canonical URLs and Stripe return URLs only ever name https://daygo.fit.
+  - hostname: www.daygo.fit
+    service: http://127.0.0.1:8090
     originRequest:
       keepAliveTimeout: 90s
 

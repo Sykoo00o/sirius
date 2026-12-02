@@ -39,7 +39,7 @@
     </div>
 
     {% if errors %}
-      <div role="alert" class="mt-6 rounded-2xl border-2 border-ember/50 bg-white px-4 py-3 text-sm">
+      <div role="alert" class="mt-6 rounded-2xl border-2 border-accent/50 bg-surface px-4 py-3 text-sm">
         {% for error in errors %}<p>{{ error }}</p>{% endfor %}
       </div>
     {% endif %}
@@ -67,7 +67,7 @@
         <div class="pt-4">
           <label for="note" class="block text-sm font-semibold">Anything else that shapes your week? <span class="text-muted font-normal">(optional)</span></label>
           <textarea name="note" id="note" maxlength="{{ 280 }}" rows="3"
-                    class="mt-2 w-full rounded-2xl border-2 border-transparent bg-white px-4 py-3 text-base placeholder:text-muted/60 focus:border-ember"
+                    class="mt-2 w-full rounded-2xl border-2 border-transparent bg-surface px-4 py-3 text-base placeholder:text-muted/60 focus:border-accent"
                     placeholder="Shift work, a knee that complains, a deadline that owns your evenings">{{ saved_note }}</textarea>
           <p class="mt-1.5 text-xs text-muted">Genuinely used. It becomes the fallback rule on your plan.</p>
         </div>

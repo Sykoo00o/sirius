@@ -23,7 +23,7 @@
      percentage when you are deciding whether to keep going. #}
   <ol class="flex gap-1.5 pt-0.5" aria-hidden="true">
     {% for key, label in sections %}
-      <li class="flex-1 h-1.5 rounded-full {% if loop.index0 <= section_index %}bg-ember/70{% else %}bg-line{% endif %}"
+      <li class="flex-1 h-1.5 rounded-full {% if loop.index0 <= section_index %}bg-accent/70{% else %}bg-line{% endif %}"
           title="{{ label }}"></li>
     {% endfor %}
   </ol>

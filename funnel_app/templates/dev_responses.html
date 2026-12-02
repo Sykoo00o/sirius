@@ -10,14 +10,14 @@
 
   <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-sm">
     {% for stage, label in [('started', 'Quiz'), ('previewed', 'Previewed'), ('checkout_viewed', 'Checkout'), ('paid', 'Paid')] %}
-      <div class="rounded-xl bg-white border border-line px-2 py-3">
+      <div class="rounded-xl bg-surface border border-line px-2 py-3">
         <span class="block text-[11px] uppercase tracking-wide text-muted">{{ label }}</span>
         <span class="block mt-0.5 font-bold tabular-nums">{{ counts.get(stage, 0) }}</span>
       </div>
     {% endfor %}
   </div>
 
-  <div class="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
+  <div class="mt-6 overflow-x-auto rounded-2xl border border-line bg-surface">
     <table class="w-full text-sm border-collapse">
       <thead>
         <tr class="text-left text-[11px] uppercase tracking-wider text-muted border-b border-line">

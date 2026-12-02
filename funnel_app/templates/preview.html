@@ -21,9 +21,9 @@
    The final ask block carries the prices and all four disclosures, so it is never `.reveal`. #}
 <div class="px-3 pt-3 sm:px-4 sm:pt-4 space-y-3 sm:space-y-4">
 <section data-section="preview-header" class="band band-tint relative overflow-hidden">
-  <div class="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-moss/15 blur-3xl" aria-hidden="true"></div>
+  <div class="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-positive/15 blur-3xl" aria-hidden="true"></div>
   <div class="relative mx-auto max-w-copy text-center">
-    <p class="eyebrow eyebrow-moss">Week 1 of 4 &middot; free to read</p>
+    <p class="eyebrow eyebrow-positive">Week 1 of 4 &middot; free to read</p>
     <h1 class="display mt-5 !text-[32px] !leading-[38px] !tracking-[-1.3px] sm:!text-[48px] sm:!leading-[52px] sm:!tracking-[-2.2px]">{{ plan.headline }}</h1>
     <p class="mt-4 text-lg text-muted leading-relaxed">{{ plan.coach_note }}</p>
 
@@ -34,7 +34,7 @@
         ('Split', plan.split_label.split(',')[0]),
         ('Inputs used', total),
       ] %}
-        <div class="reveal surface-float rounded-2xl bg-white px-2 py-4" style="--i: {{ loop.index0 }}">
+        <div class="reveal surface-float rounded-2xl bg-surface px-2 py-4" style="--i: {{ loop.index0 }}">
           <dt class="text-[11px] uppercase tracking-wide text-muted">{{ stat[0] }}</dt>
           <dd class="mt-1 text-xl font-bold leading-tight tracking-[-0.5px]">{{ stat[1] }}</dd>
         </div>
@@ -47,7 +47,7 @@
 <section class="mx-auto max-w-copy px-4 pt-8" data-section="preview-days" aria-labelledby="week1">
   <div class="flex items-baseline justify-between gap-3">
     <h2 id="week1" class="band-heading">Your seven days</h2>
-    <span class="eyebrow eyebrow-moss eyebrow-chip">Unlocked</span>
+    <span class="eyebrow eyebrow-positive eyebrow-chip">Unlocked</span>
   </div>
   <p class="mt-1.5 text-sm text-muted leading-relaxed">{{ plan.week_arc.arc }}</p>
 
@@ -55,12 +55,12 @@
     {% for day in plan.days %}
       {# Training days float on a shadow; rest days keep the dashed outline, which is what
          marks them as rest at a glance. #}
-      <li class="reveal rounded-3xl {% if day.is_training_day %}surface-float bg-white{% else %}border border-dashed border-line bg-cream/60{% endif %} overflow-hidden" style="--i: {{ loop.index0 }}">
+      <li class="reveal rounded-3xl {% if day.is_training_day %}surface-float bg-surface{% else %}border border-dashed border-line bg-elevated/60{% endif %} overflow-hidden" style="--i: {{ loop.index0 }}">
         <details {% if day.is_training_day and loop.index <= 2 %}open{% endif %}>
           <summary class="px-4 py-3.5 flex items-center gap-3">
             <span class="w-11 shrink-0">
               <span class="block text-[11px] uppercase tracking-wide text-muted">{{ day.day[:3] }}</span>
-              <span class="block font-bold leading-none {% if day.is_training_day %}text-ember-dark{% else %}text-muted{% endif %}">
+              <span class="block font-bold leading-none {% if day.is_training_day %}text-accent-text{% else %}text-muted{% endif %}">
                 {{ day.session.minutes }}m
               </span>
             </span>
@@ -83,12 +83,12 @@
                 {# `Session.blocks` is dataclass-free tuples of (label, minutes). #}
                 {% for block in day.session.blocks %}
                   <li class="flex items-start gap-3 text-sm">
-                    <span class="tabular-nums font-semibold text-ember-dark shrink-0 w-10">{{ block[1] }}m</span>
+                    <span class="tabular-nums font-semibold text-accent-text shrink-0 w-10">{{ block[1] }}m</span>
                     <span>{{ block[0] }}</span>
                   </li>
                 {% endfor %}
               </ol>
-              <p class="mt-2.5 text-sm rounded-lg bg-cream border border-line px-3 py-2">
+              <p class="mt-2.5 text-sm rounded-lg bg-elevated border border-line px-3 py-2">
                 <span class="font-semibold">Effort:</span> {{ day.session.rpe_guide }}
               </p>
             </div>
@@ -113,7 +113,7 @@
               <p class="mt-2 text-xs text-muted">Ideas for assembly, not prescriptions. Swap freely within the same slot: the structure is what counts.</p>
             </div>
 
-            <div class="rounded-xl bg-moss-soft border border-moss/20 px-3 py-2.5 text-sm">
+            <div class="rounded-xl bg-positive-soft border border-positive/20 px-3 py-2.5 text-sm">
               <span class="font-semibold">Metric to log:</span> {{ day.focus_metric }}
             </div>
           </div>
@@ -151,8 +151,8 @@
     </tbody>
   </table>
 
-  <div class="reveal mt-5 rounded-3xl border border-ember/30 bg-ember-soft px-4 py-4">
-    <h3 class="font-semibold text-ember-dark">The fallback rule for your blocker</h3>
+  <div class="reveal mt-5 rounded-3xl border border-accent/30 bg-accent-soft px-4 py-4">
+    <h3 class="font-semibold text-accent-text">The fallback rule for your blocker</h3>
     <p class="mt-1.5 text-sm leading-relaxed">{{ plan.fallback_rule }}</p>
     <p class="mt-2 text-xs text-muted">Built from the one question most planners skip: what actually breaks the streak.</p>
   </div>
@@ -171,7 +171,7 @@
 
   <ol class="stagger mt-4 space-y-2.5">
     {% for arc in locked_weeks %}
-      <li class="reveal relative rounded-3xl border border-line bg-cream/70 px-4 py-3.5" style="--i: {{ loop.index0 }}">
+      <li class="reveal relative rounded-3xl border border-line bg-elevated/70 px-4 py-3.5" style="--i: {{ loop.index0 }}">
         <div class="flex items-center gap-2">
           <span class="text-muted" aria-hidden="true">&#128274;</span>
           <span class="font-semibold">Week {{ arc.week }} &middot; {{ arc.label }}</span>
@@ -181,11 +181,11 @@
     {% endfor %}
   </ol>
 
-  <div class="reveal surface-float mt-5 rounded-3xl bg-white p-6">
+  <div class="reveal surface-float mt-5 rounded-3xl bg-surface p-6">
     <h3 class="eyebrow-title">The trial adds</h3>
     <ul class="mt-4 space-y-2.5 text-sm">
       {% for item in unlock_items %}
-        <li class="flex gap-2.5"><span class="text-ember shrink-0" aria-hidden="true">&#43;</span><span>{{ item }}</span></li>
+        <li class="flex gap-2.5"><span class="text-accent shrink-0" aria-hidden="true">&#43;</span><span>{{ item }}</span></li>
       {% endfor %}
     </ul>
   </div>
@@ -203,7 +203,7 @@
 
     <div class="mt-6 space-y-2.5 text-sm text-left mx-auto max-w-md">
       {% for key, text in copy.disclosures.items() %}
-        <p class="flex gap-2.5"><span class="text-moss shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ text }}</span></p>
+        <p class="flex gap-2.5"><span class="text-positive shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ text }}</span></p>
       {% endfor %}
     </div>
 
@@ -217,7 +217,7 @@
   </div>
 
   <p class="mt-5 text-xs text-muted leading-relaxed">
-    Plan reference <code class="rounded bg-cream border border-line px-1.5 py-0.5">{{ plan.profile_signature }}</code>.
+    Plan reference <code class="rounded bg-elevated border border-line px-1.5 py-0.5">{{ plan.profile_signature }}</code>.
     Same {{ total }} answers, same plan, every time: this one came from the routine builder
     {% if llm_live %}with a written-by-the-model coach note{% else %}including its coach note, written by us{% endif %}.
     Nothing about your schedule, your equipment or your meal structure was invented.

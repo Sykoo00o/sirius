@@ -26,38 +26,38 @@
   <p class="eyebrow mt-5">{{ copy.trial_days }}-day trial &middot; cancel in one click</p>
   <h1 class="band-heading mt-4">Unlock weeks 2 to 4</h1>
   <p class="mt-2 text-muted leading-relaxed">
-    Your plan reference is <code class="rounded bg-cream border border-line px-1.5 py-0.5 text-sm">{{ plan_signature }}</code>,
+    Your plan reference is <code class="rounded bg-elevated border border-line px-1.5 py-0.5 text-sm">{{ plan_signature }}</code>,
     so this screen and the preview are provably the same plan.
   </p>
 
   <form method="post" action="/checkout/start" class="mt-7 space-y-4">
 
     {# --- checklist slots 1-4, inside the form, above the button --- #}
-    <div data-section="price-block" class="rounded-3xl border-2 border-ember/40 bg-ember-soft p-6 sm:p-7 shadow-[0_4px_14px_rgba(232,89,12,0.10)]">
+    <div data-section="price-block" class="rounded-3xl border-2 border-accent/40 bg-accent-soft p-6 sm:p-7 shadow-[0_4px_14px_rgba(59,130,246,0.12)]">
       <p class="text-lg sm:text-xl font-bold leading-snug text-balance">{{ copy.disclosure('price_line') }}</p>
       <ul class="mt-3 space-y-1.5 text-sm">
         {% for key in ('refund_line', 'cancel_line') %}
-          <li class="flex gap-2"><span class="text-ember-dark shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ copy.disclosure(key) }}</span></li>
+          <li class="flex gap-2"><span class="text-accent-text shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ copy.disclosure(key) }}</span></li>
         {% endfor %}
-        <li class="flex gap-2"><span class="text-ember-dark shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ renewal_line }}</span></li>
+        <li class="flex gap-2"><span class="text-accent-text shrink-0 mt-0.5" aria-hidden="true">&#10003;</span><span>{{ renewal_line }}</span></li>
       </ul>
       <p class="mt-3 text-sm">{{ copy.renewal_after_line }}</p>
     </div>
 
-    <div class="surface-float rounded-3xl bg-white p-6">
+    <div class="surface-float rounded-3xl bg-surface p-6">
       <h3 class="eyebrow-title">What {{ copy.trial_amount }} gets you for {{ copy.trial_days }} days</h3>
       <ul class="mt-3 space-y-2 text-sm">
         {% for item in unlock_items %}
-          <li class="flex gap-2"><span class="text-ember shrink-0" aria-hidden="true">&#43;</span><span>{{ item }}</span></li>
+          <li class="flex gap-2"><span class="text-accent shrink-0" aria-hidden="true">&#43;</span><span>{{ item }}</span></li>
         {% endfor %}
       </ul>
     </div>
 
-    <div class="rounded-3xl border border-line bg-white p-6">
+    <div class="rounded-3xl border border-line bg-surface p-6">
       <label class="block text-sm font-medium" for="email">Email for your receipt</label>
       <input id="email" name="email" type="email" autocomplete="email" required
              value="{{ email or '' }}"
-             class="mt-1.5 w-full rounded-2xl border border-line bg-white px-4 py-3.5 text-base"
+             class="mt-1.5 w-full rounded-2xl border border-line bg-surface px-4 py-3.5 text-base"
              placeholder="you@example.com">
       <p class="mt-2 text-xs text-muted leading-relaxed">
         The receipt repeats the amount, the renewal amount and the renewal date, and carries a
@@ -66,7 +66,7 @@
     </div>
 
     {% if error %}
-      <p role="alert" class="rounded-2xl border-2 border-ember/50 bg-ember-soft px-4 py-3.5 text-sm font-medium">
+      <p role="alert" class="rounded-2xl border-2 border-accent/50 bg-accent-soft px-4 py-3.5 text-sm font-medium">
         {{ error }}
       </p>
     {% endif %}
@@ -87,7 +87,7 @@
 
   <div class="mt-8 space-y-3">
     {% for heading, body in trust_points %}
-      <div class="rounded-2xl border border-line bg-cream/60 px-4 py-3.5">
+      <div class="rounded-2xl border border-line bg-elevated/60 px-4 py-3.5">
         <h3 class="font-semibold text-sm">{{ heading }}</h3>
         <p class="text-xs text-muted mt-1 leading-relaxed">{{ body }}</p>
       </div>

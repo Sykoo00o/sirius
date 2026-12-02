@@ -106,27 +106,33 @@ def contrast(first: str, second: str) -> float:
 #: 4.5 is WCAG 2.2 AA for text below 24px (or 18.66px bold). Where a pair is only ever large
 #: text, 3.0 is the honest bar and is stated as such rather than quietly passed at 4.5.
 CONTRACT_PAIRS = [
-    # Body copy on every surface the funnel renders.
-    ("#2b2622", "#fdfbf7", 4.5, "ink on paper"),
-    ("#6f665c", "#fdfbf7", 4.5, "muted on paper"),
-    ("#6f665c", "#f7f2e9", 4.5, "muted on the quiz panel"),
-    ("#6f665c", "#fbf3ea", 4.5, "muted on band-tint"),
-    ("#6f665c", "#f6f1e7", 4.5, "muted on band-deep"),
-    ("#6f665c", "#fffdfa", 4.5, "muted on band-panel"),
+    # Body copy on every surface the dark theme renders.
+    ("#F1F5F9", "#0B0F17", 4.5, "ink on canvas"),
+    ("#94A3B8", "#0B0F17", 4.5, "muted on canvas"),
+    ("#94A3B8", "#121826", 4.5, "muted on surface (cards, band-tint)"),
+    ("#94A3B8", "#1A2234", 4.5, "muted on elevated (inputs, band-panel)"),
+    ("#94A3B8", "#0F1420", 4.5, "muted on band-deep"),
+    ("#94A3B8", "#13203A", 4.5, "muted on the accent tint"),
     # The quiz option row, which is read for four minutes.
-    ("#2b2622", "#fffdfa", 4.5, "option label at rest"),
-    ("#2b2622", "#fdf1e7", 4.5, "option label when selected"),
+    ("#F1F5F9", "#121826", 4.5, "option label at rest"),
+    ("#F1F5F9", "#13203A", 4.5, "option label when selected"),
     # Pills and card titles.
-    ("#a8480a", "#fdece0", 4.5, "eyebrow text on its pill"),
-    ("#3d6849", "#eef4ef", 4.5, "moss eyebrow on its pill"),
-    ("#6f665c", "#ffffff", 4.5, "card title text on white"),
-    ("#3d6849", "#ffffff", 4.5, "moss card title text on white"),
-    # The two the pattern pass actually failed and fixed.
-    ("#ffffff", "#cf4a07", 4.5, "white label on the ember CTA"),
-    ("#bf4708", "#fff1e8", 4.5, "ember-dark small text on the ember tint"),
-    ("#bf4708", "#ffffff", 4.5, "ember-dark small text on white"),
-    ("#bf4708", "#f6f1e7", 4.5, "ember-dark small text on cream"),
-    ("#4a7c59", "#fdfbf7", 4.5, "moss accent on paper"),
+    ("#93C5FD", "#13203A", 4.5, "eyebrow text on its pill"),
+    ("#34D399", "#0D2622", 4.5, "positive eyebrow on its pill"),
+    ("#CBD5E1", "#1A2234", 4.5, "neutral eyebrow on its pill"),
+    ("#34D399", "#121826", 4.5, "positive card title on surface"),
+    # Filled controls: white labels sit on accent.strong, never on the #3B82F6 accent itself.
+    ("#ffffff", "#2563EB", 4.5, "white label on the CTA"),
+    ("#ffffff", "#1D4ED8", 4.5, "white label on the CTA hover"),
+    # Accent and positive as small text.
+    ("#60A5FA", "#13203A", 4.5, "accent-text on the accent tint"),
+    ("#60A5FA", "#121826", 4.5, "accent-text on surface"),
+    ("#60A5FA", "#1A2234", 4.5, "accent-text on elevated"),
+    ("#3B82F6", "#0B0F17", 4.5, "accent link on canvas"),
+    ("#10B981", "#0B0F17", 4.5, "positive on canvas"),
+    ("#10B981", "#121826", 4.5, "positive on surface"),
+    ("#10B981", "#0D2622", 4.5, "positive on its tint"),
+    ("#0B0F17", "#10B981", 4.5, "canvas glyph on a positive fill"),
 ]
 
 #: The CTA fill, asserted as the value the button is painted with rather than as a token alias.
@@ -166,7 +172,7 @@ def test_gradient_is_confined_to_large_text() -> None:
     gradient_block = re.search(r"--grad-accent:\s*([^;]+);", source)
     assert gradient_block, "--grad-accent missing"
     for colour in re.findall(r"#[0-9a-fA-F]{6}", gradient_block.group(1)):
-        assert contrast(colour, "#fbf3ea") >= 3.0, (
+        assert contrast(colour, "#121826") >= 3.0, (
             f"gradient stop {colour} is under 3:1 against its band, and only large text is "
             "allowed to be that quiet")
     rule = re.search(r"\.text-gradient\s*\{([^}]*)\}", source, re.S)
@@ -196,12 +202,12 @@ def test_accent_value_is_consistent_across_the_two_files() -> None:
     looking obviously wrong: the CTA goes one shade and the selected option border another.
     """
     base = base_html()
-    tailwind = re.search(r"ember:\s*\{\s*DEFAULT:\s*'(#\w{6})'", base)
-    assert tailwind, "ember.DEFAULT is not defined in the tailwind config block"
+    tailwind = re.search(r"accent:\s*\{\s*DEFAULT:\s*'(#\w{6})'", base)
+    assert tailwind, "accent.DEFAULT is not defined in the tailwind config block"
     accent = tailwind.group(1)
     assert accent in css(), (
         f"app.css never mentions the accent {accent}, so a component is drawing a different "
-        "orange than the utility classes are")
+        "blue than the utility classes are")
 
 
 def test_sub_accent_never_becomes_text_again() -> None:
@@ -237,9 +243,9 @@ def test_decorative_accent_is_named_not_typed_inline() -> None:
     `bg-[#e8590c]` at a call site is the shape that creeps into a text context unnoticed."""
     for name, text in all_templates().items():
         hits = re.findall(r'(?:bg|text)-\[#(?:e8590c|f08c00)\]', text)
-        assert not hits, f"{name}: raw bright-ember utility {hits}, use var(--ember-bright*)"
+        assert not hits, f"{name}: raw bright-ember utility {hits}, use var(--accent-bright*)"
     source = css()
-    for token in ("--ember-bright", "--ember-brighter"):
+    for token in ("--accent-bright", "--accent-brighter"):
         assert token in source, f"{token} missing; decorative accents need their own names"
 
 

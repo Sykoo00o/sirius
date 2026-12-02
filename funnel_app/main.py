@@ -179,6 +179,7 @@ def page_context(request: Request, *, copy_obj: Copy | None = None, **extra: Any
     """
     return {
         "brand": settings.brand_name,
+        "public_url": settings.public_url,
         "support_email": settings.support_email or "support@example.com",
         "charges_enabled": settings.charges_enabled,
         "visitor_key": get_visitor(request),

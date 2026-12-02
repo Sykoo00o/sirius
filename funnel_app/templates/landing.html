@@ -26,18 +26,18 @@
 <div class="px-3 pt-3 sm:px-4 sm:pt-4 space-y-3 sm:space-y-4">
 
 <section data-section="hero" class="band band-tint relative overflow-hidden">
-  <div class="pointer-events-none absolute -top-24 -left-20 h-80 w-80 rounded-full bg-ember/20 blur-3xl" aria-hidden="true"></div>
-  <div class="pointer-events-none absolute -bottom-28 -right-16 h-96 w-96 rounded-full bg-[#d6336c]/10 blur-3xl" aria-hidden="true"></div>
+  <div class="pointer-events-none absolute -top-24 -left-20 h-80 w-80 rounded-full bg-accent/20 blur-3xl" aria-hidden="true"></div>
+  <div class="pointer-events-none absolute -bottom-28 -right-16 h-96 w-96 rounded-full bg-positive/10 blur-3xl" aria-hidden="true"></div>
 
   <div class="relative mx-auto max-w-copy text-center">
 
     <ul class="stagger grid grid-cols-3 gap-2 sm:gap-3 text-left">
       {% for phrase in [question_count ~ ' questions', 'about 4 minutes', 'see week 1 free'] %}
-        <li class="reveal surface-float rounded-2xl bg-white px-2 py-3 sm:px-3 sm:py-4 text-center" style="--i: {{ loop.index0 }}">
-          {# Decorative bullets, so `bg-ember` here is the token, not a literal, and the amber
-             is `var(--ember-brighter)`: 6px of colour carries no contrast obligation, but a raw
+        <li class="reveal surface-float rounded-2xl bg-surface px-2 py-3 sm:px-3 sm:py-4 text-center" style="--i: {{ loop.index0 }}">
+          {# Decorative bullets, so `bg-accent` here is the token, not a literal, and the sky blue
+             is `var(--accent-bright)`: 6px of colour carries no contrast obligation, but a raw
              hex in a utility would read as a text colour to the next person. #}
-          <span class="mx-auto mb-1.5 block h-1.5 w-1.5 rounded-full {{ ['bg-ember', 'bg-[var(--ember-brighter)]', 'bg-moss'][loop.index0] }}" aria-hidden="true"></span>
+          <span class="mx-auto mb-1.5 block h-1.5 w-1.5 rounded-full {{ ['bg-accent', 'bg-[var(--accent-bright)]', 'bg-positive'][loop.index0] }}" aria-hidden="true"></span>
           <span class="block text-[13px] sm:text-[15px] font-semibold leading-tight text-ink">{{ phrase }}</span>
         </li>
       {% endfor %}
@@ -71,7 +71,7 @@
     <ul class="mt-7 grid gap-2 text-left text-sm text-muted sm:mx-auto sm:max-w-md">
       {% for key, text in copy.disclosures.items() %}
         {% if key in ('price_line', 'cancel_line', 'refund_line') %}
-          <li class="flex gap-2"><span class="text-moss mt-0.5" aria-hidden="true">&#10003;</span><span>{{ text }}</span></li>
+          <li class="flex gap-2"><span class="text-positive mt-0.5" aria-hidden="true">&#10003;</span><span>{{ text }}</span></li>
         {% endif %}
       {% endfor %}
     </ul>
@@ -98,12 +98,12 @@
 </section>
 
 <section data-section="how" class="band band-panel" aria-labelledby="how">
-  <p class="eyebrow eyebrow-moss">How it works</p>
+  <p class="eyebrow eyebrow-positive">How it works</p>
   <h2 id="how" class="band-heading mt-4">Four minutes, then a week you can look at</h2>
   <ol class="stagger mt-8 grid gap-5 sm:grid-cols-3">
     {% for number, heading, body in steps %}
       <li class="reveal" style="--i: {{ loop.index0 }}">
-        <span class="inline-grid place-items-center w-10 h-10 rounded-full bg-ember-soft text-ember-dark font-bold"
+        <span class="inline-grid place-items-center w-10 h-10 rounded-full bg-accent-soft text-accent-text font-bold"
               aria-hidden="true">{{ number }}</span>
         <h3 class="mt-3 font-semibold text-[17px] tracking-[-0.3px]">{{ heading }}</h3>
         <p class="text-muted mt-1.5 leading-relaxed">{{ body }}</p>
@@ -122,15 +122,15 @@
     </p>
   </div>
   <div class="stagger mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-2">
-    <div class="reveal rounded-3xl bg-white p-6 surface-float" style="--i: 0">
-      <h3 class="eyebrow-title eyebrow-title-moss">Free, before any card</h3>
+    <div class="reveal rounded-3xl bg-surface p-6 surface-float" style="--i: 0">
+      <h3 class="eyebrow-title eyebrow-title-positive">Free, before any card</h3>
       <ul class="mt-4 space-y-2.5 text-sm">
         {% for item in what_you_see %}
-          <li class="flex gap-2.5"><span class="text-moss shrink-0" aria-hidden="true">&#10003;</span><span>{{ item }}</span></li>
+          <li class="flex gap-2.5"><span class="text-positive shrink-0" aria-hidden="true">&#10003;</span><span>{{ item }}</span></li>
         {% endfor %}
       </ul>
     </div>
-    <div class="reveal rounded-3xl bg-cream p-6" style="--i: 1">
+    <div class="reveal rounded-3xl bg-elevated p-6" style="--i: 1">
       <h3 class="eyebrow-title">With the trial</h3>
       <ul class="mt-4 space-y-2.5 text-sm">
         {% for item in what_unlocks %}

@@ -130,7 +130,7 @@ def _int(*names: str, default: int) -> int:
 class FunnelSettings:
     """Everything the funnel needs to know, all of it from the environment."""
 
-    brand_name: str = "Routine Lab"
+    brand_name: str = "Daygo"
     #: Public site origin. Feeds canonical URLs and the confirmation page copy, so
     #: a staging deploy cannot accidentally advertise the production domain.
     public_url: str = "http://localhost:8090"

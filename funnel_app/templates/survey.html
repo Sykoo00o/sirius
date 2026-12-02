@@ -26,7 +26,7 @@
       <ul class="mt-3 space-y-2">
         {% for value, label in reasons %}
           <li>
-            <label class="option flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 text-sm cursor-pointer">
+            <label class="option flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 text-sm cursor-pointer">
               <input type="radio" name="reason" value="{{ value }}" class="w-5 h-5" {% if value == chosen %}checked{% endif %}>
               <span>{{ label }}</span>
             </label>
@@ -39,14 +39,14 @@
       <label class="font-semibold" for="note">{{ second_question }}</label>
       <p class="mt-1 text-xs text-muted">Free text, and optional.</p>
       <textarea id="note" name="note" rows="4" maxlength="500"
-                class="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 text-base">{{ note }}</textarea>
+                class="mt-2 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-base">{{ note }}</textarea>
     </div>
 
     <button type="submit" class="btn-primary px-6 py-3.5 font-semibold">Send both answers</button>
   </form>
 
   <form method="get" action="/dashboard" class="mt-4">
-    <button type="submit" class="w-full rounded-2xl border border-line bg-white px-5 py-3.5 text-base font-semibold text-muted hover:text-ink">
+    <button type="submit" class="w-full rounded-2xl border border-line bg-surface px-5 py-3.5 text-base font-semibold text-muted hover:text-ink">
       Skip it, take me to my account
     </button>
   </form>

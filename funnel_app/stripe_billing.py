@@ -300,8 +300,8 @@ class StripeClient:
                         "unit_amount": rebill_amount_minor,
                         "recurring": {"interval": "month"},
                         "product_data": {
-                            "name": os.getenv("FUNNEL_STATEMENT_PRODUCT_NAME",
-                                              "Routine Lab membership").strip(),
+                            "name": (os.getenv("FUNNEL_STATEMENT_PRODUCT_NAME", "").strip()
+                                     or f"{os.getenv('FUNNEL_BRAND_NAME', '').strip() or 'Daygo'} membership"),
                         },
                     },
                 },

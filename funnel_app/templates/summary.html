@@ -19,8 +19,8 @@
      on this page (`step_number` is absent), which is why the partial is safe to include. #}
   <div class="pt-2">{% include "_progress.html" %}</div>
 
-  <p class="eyebrow eyebrow-moss mt-7">Checkpoint</p>
-  <div class="mt-4 rounded-3xl bg-moss-soft border border-moss/20 px-5 py-5 sm:px-7 sm:py-6">
+  <p class="eyebrow eyebrow-positive mt-7">Checkpoint</p>
+  <div class="mt-4 rounded-3xl bg-positive-soft border border-positive/20 px-5 py-5 sm:px-7 sm:py-6">
     <h1 class="band-heading">{{ total }} answers, all yours</h1>
     <p class="text-sm text-muted mt-1.5 leading-relaxed">
       Read them back. This is the whole input your plan is built from, and it is the
@@ -31,14 +31,14 @@
 
   {% for group in rows %}
     <section class="mt-8" aria-labelledby="grp-{{ group.key }}">
-      <h2 id="grp-{{ group.key }}" class="text-xs font-semibold uppercase tracking-wider text-ember-dark">{{ group.title }}</h2>
-      <dl class="surface-float mt-3 divide-y divide-line rounded-3xl bg-white overflow-hidden">
+      <h2 id="grp-{{ group.key }}" class="text-xs font-semibold uppercase tracking-wider text-accent-text">{{ group.title }}</h2>
+      <dl class="surface-float mt-3 divide-y divide-line rounded-3xl bg-surface overflow-hidden">
         {% for entry in group.entries %}
           <div class="px-4 py-3.5">
             <dt class="text-sm font-medium text-muted">{{ entry.question.title }}</dt>
             <dd class="mt-1 font-medium">
               {% for label in entry.labels %}
-                <span class="inline-block mr-1.5 mb-1 rounded-lg bg-cream border border-line px-2.5 py-1 text-sm">{{ label }}</span>
+                <span class="inline-block mr-1.5 mb-1 rounded-lg bg-elevated border border-line px-2.5 py-1 text-sm">{{ label }}</span>
               {% else %}
                 <span class="text-muted font-normal text-sm italic">Not answered</span>
               {% endfor %}
@@ -48,7 +48,7 @@
             {% endif %}
             <dd class="mt-2">
               <a href="/onboarding/{{ entry.position }}"
-                 class="text-xs font-medium text-ember-dark underline decoration-ember/40 underline-offset-2">Change</a>
+                 class="text-xs font-medium text-accent-text underline decoration-accent/40 underline-offset-2">Change</a>
             </dd>
           </div>
         {% endfor %}
@@ -56,14 +56,14 @@
     </section>
   {% endfor %}
 
-  <div class="panel mt-9 bg-ink text-paper p-6 sm:p-7">
+  <div class="panel mt-9 bg-elevated border border-line text-ink p-6 sm:p-7">
     <h2 class="text-lg font-bold">Your week, from these answers</h2>
-    <p class="text-paper/80 text-sm mt-2 leading-relaxed">{{ plan.summary }}</p>
+    <p class="text-muted text-sm mt-2 leading-relaxed">{{ plan.summary }}</p>
     <a href="/preview"
        class="btn-primary mt-5 inline-flex w-full sm:w-auto items-center justify-center gap-2 px-7 py-3.5 font-semibold">
       Show my week 1 <span aria-hidden="true">&rarr;</span>
     </a>
-    <p class="mt-3 text-xs text-paper/70">Free to look at. No card detail is asked for on the next page.</p>
+    <p class="mt-3 text-xs text-muted">Free to look at. No card detail is asked for on the next page.</p>
   </div>
 
   <p class="mt-6 text-xs text-muted">

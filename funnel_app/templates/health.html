@@ -15,9 +15,9 @@
 
   <div class="mt-6 space-y-5">
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold flex items-center gap-2">
-        {% if violations %}<span class="text-ember-dark">&#9888;</span> Copy guardrail: {{ violations | length }} flagged{% else %}<span class="text-moss">&#10003;</span> Copy guardrail: clean{% endif %}
+        {% if violations %}<span class="text-accent-text">&#9888;</span> Copy guardrail: {{ violations | length }} flagged{% else %}<span class="text-positive">&#10003;</span> Copy guardrail: clean{% endif %}
       </h2>
       {# Deliberately not written as prose. This page explains the rule, and the words the
          rule bans are the words that explain it, so the explanation is carried by a Jinja
@@ -33,7 +33,7 @@
       {% if violations %}
         <ul class="mt-3 space-y-2 text-sm">
           {% for term, snippet in violations %}
-            <li class="rounded-lg bg-ember-soft border border-ember/30 px-3 py-2">
+            <li class="rounded-lg bg-accent-soft border border-accent/30 px-3 py-2">
               <span class="font-semibold">{{ term }}</span>
               <span class="block text-muted text-xs mt-0.5">&hellip;{{ snippet }}&hellip;</span>
             </li>
@@ -42,27 +42,27 @@
       {% endif %}
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold">Required disclosures</h2>
       <p class="mt-1 text-sm text-muted">The four mandated sentences, and whether this build emits them.</p>
       <ul class="mt-3 space-y-2 text-sm">
         {% for slot, present, expected in coverage %}
           <li class="flex gap-2">
-            <span class="{% if present %}text-moss{% else %}text-ember-dark{% endif %} shrink-0">{{ '&#10003;' if present else '&#10007;' }}</span>
+            <span class="{% if present %}text-positive{% else %}text-accent-text{% endif %} shrink-0">{{ '&#10003;' if present else '&#10007;' }}</span>
             <span><span class="font-medium">{{ slot }}</span><span class="block text-muted text-xs mt-0.5">{{ expected }}</span></span>
           </li>
         {% endfor %}
       </ul>
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold">Artefact render self-check</h2>
       <p class="mt-1 text-sm text-muted">
         The preview page built offline from a fixed answer set and searched for its own
         content. A blank artefact still returns HTTP 200, so a status code cannot catch it.
       </p>
       <p class="mt-3 text-sm">
-        <span class="{% if artefact.ok %}text-moss{% else %}text-ember-dark{% endif %} font-semibold">
+        <span class="{% if artefact.ok %}text-positive{% else %}text-accent-text{% endif %} font-semibold">
           {{ '&#10003;' if artefact.ok else '&#10007;' }}
           {{ "All " ~ artefact.checks_run ~ " artefact checks present" if artefact.ok else "Artefact is incomplete" }}
         </span>
@@ -70,17 +70,17 @@
       {% if artefact.problems %}
         <ul class="mt-2 space-y-1 text-sm">
           {% for problem in artefact.problems %}
-            <li class="rounded-lg bg-ember-soft border border-ember/30 px-3 py-2">{{ problem }}</li>
+            <li class="rounded-lg bg-accent-soft border border-accent/30 px-3 py-2">{{ problem }}</li>
           {% endfor %}
         </ul>
       {% endif %}
       <p class="mt-2 text-xs text-muted">
         Meal-template audit (a "free-from" variant that names its own excluded food):
-        {% if meal_audit %}<span class="text-ember-dark font-semibold">{{ meal_audit | length }} problem(s): {{ meal_audit | join('; ') }}</span>{% else %}clean{% endif %}
+        {% if meal_audit %}<span class="text-accent-text font-semibold">{{ meal_audit | length }} problem(s): {{ meal_audit | join('; ') }}</span>{% else %}clean{% endif %}
       </p>
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold">Offer and mode</h2>
       <dl class="mt-3 text-sm space-y-1.5">
         <div class="flex justify-between gap-4"><dt class="text-muted">Trial</dt><dd>{{ copy.trial_amount }} for {{ copy.trial_days }} days</dd></div>
@@ -91,9 +91,9 @@
       </dl>
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5" data-section="billing-checks">
+    <section class="rounded-2xl border border-line bg-surface p-5" data-section="billing-checks">
       <h2 class="font-semibold flex items-center gap-2">
-        {% if billing_issues %}<span class="text-ember-dark">&#9888;</span> Billing readiness: {{ billing_issues | length }} to settle{% else %}<span class="text-moss">&#10003;</span> Billing readiness: clean{% endif %}
+        {% if billing_issues %}<span class="text-accent-text">&#9888;</span> Billing readiness: {{ billing_issues | length }} to settle{% else %}<span class="text-positive">&#10003;</span> Billing readiness: clean{% endif %}
       </h2>
       <p class="mt-1 text-sm text-muted leading-relaxed">
         Merchant isolation is the rule this section defends: lane C charges only on the
@@ -106,7 +106,7 @@
       {% if billing_issues %}
         <ul class="mt-3 space-y-2 text-sm">
           {% for issue in billing_issues %}
-            <li class="rounded-lg bg-ember-soft border border-ember/30 px-3 py-2">{{ issue }}</li>
+            <li class="rounded-lg bg-accent-soft border border-accent/30 px-3 py-2">{{ issue }}</li>
           {% endfor %}
         </ul>
       {% endif %}
@@ -128,13 +128,13 @@
         <div class="flex justify-between gap-4"><dt class="text-muted">Discount coupon</dt><dd>{{ "configured" if billing.discount_coupon_configured else "unset, so option C is hidden" }}</dd></div>
       </dl>
       {% if billing.processor is defined %}
-        <pre class="mt-3 text-xs bg-cream border border-line rounded-xl p-3 overflow-x-auto">{{ billing.processor | tojson(indent=2) }}</pre>
+        <pre class="mt-3 text-xs bg-elevated border border-line rounded-xl p-3 overflow-x-auto">{{ billing.processor | tojson(indent=2) }}</pre>
       {% endif %}
       {% if billing.counts or billing.offer_counts %}
         <h3 class="mt-4 text-xs uppercase tracking-wide text-muted">Subscriptions by state</h3>
         <dl class="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-2 text-center text-sm">
           {% for state, count in billing.counts.items() %}
-            <div class="rounded-xl bg-cream border border-line px-2 py-2.5">
+            <div class="rounded-xl bg-elevated border border-line px-2 py-2.5">
               <dt class="text-[11px] uppercase tracking-wide text-muted">{{ state }}</dt>
               <dd class="mt-0.5 font-bold tabular-nums">{{ count }}</dd>
             </div>
@@ -143,7 +143,7 @@
         <h3 class="mt-4 text-xs uppercase tracking-wide text-muted">Save-offer outcomes</h3>
         <dl class="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-2 text-center text-sm">
           {% for event, count in billing.offer_counts.items() %}
-            <div class="rounded-xl bg-cream border border-line px-2 py-2.5">
+            <div class="rounded-xl bg-elevated border border-line px-2 py-2.5">
               <dt class="text-[11px] uppercase tracking-wide text-muted">{{ event }}</dt>
               <dd class="mt-0.5 font-bold tabular-nums">{{ count }}</dd>
             </div>
@@ -152,27 +152,27 @@
       {% endif %}
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold">Model routing</h2>
       {% if router_available %}
         <p class="mt-1 text-sm text-muted">Loaded from <code>backend/llm_router.py</code>. The deterministic builder is the fallback, so an outage costs tone and not the artefact.</p>
-        <pre class="mt-3 text-xs bg-cream border border-line rounded-xl p-3 overflow-x-auto">{{ routing | tojson(indent=2) }}</pre>
+        <pre class="mt-3 text-xs bg-elevated border border-line rounded-xl p-3 overflow-x-auto">{{ routing | tojson(indent=2) }}</pre>
       {% else %}
         <p class="mt-1 text-sm text-muted">Router not loaded: every preview is generated by the deterministic builder, which is a supported state, not a failure.</p>
       {% endif %}
       {% if secret_ephemeral %}
-        <p class="mt-3 text-sm rounded-lg bg-ember-soft border border-ember/30 px-3 py-2">
+        <p class="mt-3 text-sm rounded-lg bg-accent-soft border border-accent/30 px-3 py-2">
           <strong>FUNNEL_SESSION_SECRET is unset.</strong> Quiz progress does not survive a restart. Set it before any traffic.
         </p>
       {% endif %}
     </section>
 
-    <section class="rounded-2xl border border-line bg-white p-5">
+    <section class="rounded-2xl border border-line bg-surface p-5">
       <h2 class="font-semibold">Captured events</h2>
       <p class="mt-1 text-sm text-muted">Distinct visitors per stage, from <code>{{ db_path }}</code>. Rates are computed, never stored.</p>
       <dl class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-sm">
         {% for stage, label in [('started', 'Quiz'), ('previewed', 'Previewed'), ('checkout_viewed', 'Checkout'), ('paid', 'Paid')] %}
-          <div class="rounded-xl bg-cream border border-line px-2 py-3">
+          <div class="rounded-xl bg-elevated border border-line px-2 py-3">
             <dt class="text-[11px] uppercase tracking-wide text-muted">{{ label }}</dt>
             <dd class="mt-0.5 font-bold tabular-nums">{{ counts.get(stage, 0) }}</dd>
           </div>

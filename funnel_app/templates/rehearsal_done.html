@@ -10,8 +10,8 @@
   a template change later instead of a scramble.
 #}
 <section class="mx-auto max-w-copy px-4 pt-12 pb-16">
-  <div class="rounded-3xl border border-moss/30 bg-moss-soft p-6 sm:p-8">
-    <p class="w-11 h-11 rounded-full bg-moss text-white grid place-items-center text-xl font-bold" aria-hidden="true">&#10003;</p>
+  <div class="rounded-3xl border border-positive/30 bg-positive-soft p-6 sm:p-8">
+    <p class="w-11 h-11 rounded-full bg-positive text-canvas grid place-items-center text-xl font-bold" aria-hidden="true">&#10003;</p>
     <h1 class="mt-4 text-2xl font-bold tracking-tight">Intent recorded, nothing charged</h1>
     <p class="mt-2.5 leading-relaxed">
       This funnel is in Phase 1 rehearsal: your checkout click was written down, your card
@@ -19,7 +19,7 @@
       words that would have been used:
     </p>
 
-    <dl class="mt-5 space-y-2.5 text-sm bg-white rounded-2xl border border-line p-5">
+    <dl class="mt-5 space-y-2.5 text-sm bg-surface rounded-2xl border border-line p-5">
       {% for row in [
         ('Amount charged today', copy.trial_amount),
         ('Trial length', copy.trial_days ~ ' days'),
@@ -43,8 +43,8 @@
     </p>
 
     <div class="mt-6 flex flex-wrap gap-3">
-      <a href="/preview" class="rounded-2xl bg-ink text-paper px-5 py-3 font-semibold transition hover:bg-ink/90">Back to my week 1</a>
-      <a href="/" class="rounded-2xl border border-line bg-white px-5 py-3 font-semibold transition hover:border-ember/50">Start over</a>
+      <a href="/preview" class="rounded-2xl bg-accent-strong text-white px-5 py-3 font-semibold transition hover:bg-accent-stronger">Back to my week 1</a>
+      <a href="/" class="rounded-2xl border border-line bg-surface px-5 py-3 font-semibold transition hover:border-accent/50">Start over</a>
     </div>
   </div>
 </section>
