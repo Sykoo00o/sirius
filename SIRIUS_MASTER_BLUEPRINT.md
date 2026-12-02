@@ -502,3 +502,9 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
 - **Implemented:** operator chose a notice instead of the checkbox, keeping the box where consent must be an active tick. `CF-IPCountry` decides: EU27, EEA, GB, CH, CA and unknown countries (no header, XX, T1) see the unticked box; everyone else sees "By submitting your email address, you may also receive email offers from kegeldoc about our services. You may unsubscribe at any time." For them, submitting records consent with `basis=notice`, that text and the country. A notice never undoes an unsubscribe or overwrites a ticked record. `basis` and `country` columns are added to existing tables on start. Privacy line rewritten for both cases.
 - **Verified:** `kegeldoc_app` suite 393 passed (country matrix, notice vs box rendering, unsubscribe-wins, no overwrite of a tick, schema migration).
 - **Still open:** deploy. The operator's request to grey out Continue until the box is ticked (EU/UK/CA) is on hold: it would make marketing consent a condition of getting the plan, which GDPR does not accept as freely given consent.
+
+### 2026-12-03 — VPS: kegeldoc notice-based consent deployed
+- **Git commit:** `57549fc` pushed and pulled (code `6d8a343`; also carries log commits `2c7646e`, `99cd6a5`). This entry is in the commit that follows.
+- **Implemented (ops):** `kegeldoc-app` restarted; both marketing switches still off.
+- **Verified:** `/health` 200 locally and publicly; new privacy line present. `basis` and `country` columns added to `marketing_consent` and `marketing_consent_events` on the live DB (0 consent rows). Journal clean.
+- **Still open:** confirm live that Cloudflare forwards `CF-IPCountry` through the tunnel. The operator should see the notice from a non-EU connection; seeing the box means the header is missing (Cloudflare Network -> IP Geolocation), and then everyone gets the box, which is the safe side.
