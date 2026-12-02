@@ -1,0 +1,26 @@
+# Marketing sweep for the funnel: push consent changes to Loops, then fire due campaign events.
+#
+# One unit, two calls, in that order: a new subscriber must exist in Loops before an event names
+# them (the app only fires events to contacts already synced). Both routes are idempotent and are
+# dry runs while KD_MARKETING_ENABLED / KD_CAMPAIGNS_ENABLED are off, so running often is cheap.
+#
+# The ops token comes from the app's own .env and is handed to curl on stdin (`-H @-`), so it never
+# appears in this file, in `ps`, or in the journal.
+
+[Unit]
+Description=kegeldoc funnel: sync marketing contacts to Loops and fire due campaign events
+After=network-online.target kegeldoc-app.service
+Wants=kegeldoc-app.service
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+EnvironmentFile=@REPO_DIR@/kegeldoc_app/.env
+# -f: a 4xx/5xx fails the unit, which is what an operator sees in `systemctl --failed`.
+ExecStart=/bin/sh -c 'printf "X-Ops-Token: %%s\\n" "$KD_OPS_TOKEN" | /usr/bin/curl --silent --show-error --fail --max-time 120 -X POST -H @- http://127.0.0.1:8091/ops/sync-contacts && echo && printf "X-Ops-Token: %%s\\n" "$KD_OPS_TOKEN" | /usr/bin/curl --silent --show-error --fail --max-time 120 -X POST -H @- http://127.0.0.1:8091/ops/fire-campaigns && echo'
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=kegeldoc-marketing
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true

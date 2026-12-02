@@ -254,7 +254,8 @@ trap 'rm -rf "$TMP"' EXIT
 # render step cheerfully reported five units rendered. `sed` does not error on a pattern it never
 # matched, so a missing -e is invisible without this.
 for u in kegeldoc-app.service kegeldoc-notices.service kegeldoc-notices.timer \
-         kegeldoc-metrics.service kegeldoc-metrics.timer; do
+         kegeldoc-metrics.service kegeldoc-metrics.timer \
+         kegeldoc-marketing.service kegeldoc-marketing.timer; do
   sed -e "s|@RUN_USER@|$RUN_USER|g" \
       -e "s|@VENV_PYTHON@|${PY:-$VENV/bin/python}|g" \
       -e "s|@REPO_DIR@|$REPO_DIR|g" \
@@ -287,9 +288,10 @@ if command -v systemd-analyze >/dev/null 2>&1; then
   # which verify prints about) is filtered out of the *decision* but shown, so nothing is hidden.
   VERIFY_OUT=$(systemd-analyze verify "$TMP"/kegeldoc-app.service "$TMP"/kegeldoc-notices.service \
               "$TMP"/kegeldoc-notices.timer "$TMP"/kegeldoc-metrics.service \
-              "$TMP"/kegeldoc-metrics.timer 2>&1 || true)
-  OURS=$(printf '%s\n' "$VERIFY_OUT" | grep -E "kegeldoc-(app|notices|metrics)" | grep -v '^[[:space:]]*$' || true)
-  OTHERS=$(printf '%s\n' "$VERIFY_OUT" | grep -vE "kegeldoc-(app|notices|metrics)" | grep -v '^[[:space:]]*$' || true)
+              "$TMP"/kegeldoc-metrics.timer "$TMP"/kegeldoc-marketing.service \
+              "$TMP"/kegeldoc-marketing.timer 2>&1 || true)
+  OURS=$(printf '%s\n' "$VERIFY_OUT" | grep -E "kegeldoc-(app|notices|metrics|marketing)" | grep -v '^[[:space:]]*$' || true)
+  OTHERS=$(printf '%s\n' "$VERIFY_OUT" | grep -vE "kegeldoc-(app|notices|metrics|marketing)" | grep -v '^[[:space:]]*$' || true)
   if [ -n "$OTHERS" ]; then
     say "  info      systemd-analyze also printed, about other units on this host:"
     printf '%s\n' "$OTHERS" | sed 's/^/            /' | head -8
@@ -339,6 +341,8 @@ install -m 0644 "$TMP/kegeldoc-notices.service"  "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-notices.timer"    "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-metrics.service"  "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-metrics.timer"    "$UNITS_DIR/"
+install -m 0644 "$TMP/kegeldoc-marketing.service" "$UNITS_DIR/"
+install -m 0644 "$TMP/kegeldoc-marketing.timer"   "$UNITS_DIR/"
 # Install first, then verify, then decide whether to bring the service up. Previously the FAIL
 # raised above fell through to `enable --now` and exited 0 anyway, so a unit with known findings
 # went live and the run read as a success; a check that cannot stop the thing it is checking is a
@@ -348,6 +352,8 @@ install -m 0644 "$TMP/kegeldoc-notices.service"  "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-notices.timer"    "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-metrics.service"  "$UNITS_DIR/"
 install -m 0644 "$TMP/kegeldoc-metrics.timer"    "$UNITS_DIR/"
+install -m 0644 "$TMP/kegeldoc-marketing.service" "$UNITS_DIR/"
+install -m 0644 "$TMP/kegeldoc-marketing.timer"   "$UNITS_DIR/"
 systemctl daemon-reload
 # Verify the INSTALLED files, not the temp copies. An install that mangles a path is exactly the
 # failure this catches, and it cannot be seen from the source side. Output is echoed, not eaten:
@@ -355,12 +361,13 @@ systemctl daemon-reload
 # had already been told the units were fine by a grep two lines earlier.
 INSTALLED=$(systemd-analyze verify "$UNITS_DIR"/kegeldoc-app.service "$UNITS_DIR"/kegeldoc-notices.service \
            "$UNITS_DIR"/kegeldoc-notices.timer "$UNITS_DIR"/kegeldoc-metrics.service \
-           "$UNITS_DIR"/kegeldoc-metrics.timer 2>&1 || true)
-if ! printf '%s\n' "$INSTALLED" | grep -qE "kegeldoc-(app|notices|metrics)"; then
+           "$UNITS_DIR"/kegeldoc-metrics.timer "$UNITS_DIR"/kegeldoc-marketing.service \
+           "$UNITS_DIR"/kegeldoc-marketing.timer 2>&1 || true)
+if ! printf '%s\n' "$INSTALLED" | grep -qE "kegeldoc-(app|notices|metrics|marketing)"; then
   ok "installed units verify clean (no findings for any funnel unit)"
 else
   say "  systemd-analyze findings on the installed units:"
-  printf '%s\n' "$INSTALLED" | grep -E "kegeldoc-(app|notices|metrics)" | sed 's/^/            /'
+  printf '%s\n' "$INSTALLED" | grep -E "kegeldoc-(app|notices|metrics|marketing)" | sed 's/^/            /'
 fi
 if [ "$BAD" -gt 0 ]; then
   # Units are on disk and daemon-reloaded, deliberately not started: the host keeps whatever ran
@@ -370,8 +377,9 @@ if [ "$BAD" -gt 0 ]; then
   say "units installed (not started): $UNITS_DIR/kegeldoc-*.{service,timer}"
   exit 1
 fi
-systemctl enable kegeldoc-app.service kegeldoc-notices.timer kegeldoc-metrics.timer >/dev/null
-ok "enabled: kegeldoc-app.service kegeldoc-notices.timer kegeldoc-metrics.timer"
+systemctl enable kegeldoc-app.service kegeldoc-notices.timer kegeldoc-metrics.timer \
+  kegeldoc-marketing.timer >/dev/null
+ok "enabled: kegeldoc-app.service kegeldoc-notices.timer kegeldoc-metrics.timer kegeldoc-marketing.timer"
 if [ "$WHO_8091" = "kegeldoc-app.service" ]; then
   # A redeploy, so the *restart* is the step that matters. `enable --now` on an already-active unit
   # is a no-op: it does not reload ExecStart or the EnvironmentFile, and settings are read at import
