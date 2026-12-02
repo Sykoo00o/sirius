@@ -31,6 +31,7 @@ offer", and the second reading is the dark pattern.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import re
@@ -48,6 +49,7 @@ from fastapi.templating import Jinja2Templates
 
 import billing as billing_module
 import claims
+import marketing
 import save_offer
 import stripe_billing
 import telemetry
@@ -92,6 +94,8 @@ def _asset_version(*names: str) -> str:
 
 
 templates.env.globals["asset_v"] = _asset_version("app.css")
+#: The opt-in wording on the checkout page, from the one constant the consent record stores.
+templates.env.globals["marketing_consent_text"] = marketing.CONSENT_TEXT
 store = ResponseStore(settings.database_abspath)
 billing_store = BillingStore(settings.billing_database_abspath)
 #: Funnel telemetry lives in the *billing* database file, beside the subscription rows rather
@@ -101,6 +105,8 @@ billing_store = BillingStore(settings.billing_database_abspath)
 #: higher than its trial count.
 events_store = telemetry.TelemetryStore(settings.billing_database_abspath)
 mailer = Mailer(settings)
+#: Marketing consent sits in the responses file; transactional mail never reads it.
+consent = marketing.ConsentStore(settings.database_abspath)
 codec = SessionCodec(settings.session_secret)
 
 #: `BillingService.client` is None unless charges are armed *and* a funnel key exists, so an
@@ -762,6 +768,12 @@ async def checkout_rehearsal(request: Request) -> HTMLResponse:
     )
 
 
+def _client_ip(request: Request) -> str:
+    """The visitor's address as Cloudflare saw it; the socket peer is the tunnel."""
+    return (request.headers.get("cf-connecting-ip")
+            or (request.client.host if request.client else ""))
+
+
 @app.post("/checkout/start", response_class=HTMLResponse)
 async def checkout_start(request: Request) -> HTMLResponse:
     """Take the receipt email, create a Checkout session, and hand the browser to Stripe.
@@ -780,6 +792,7 @@ async def checkout_start(request: Request) -> HTMLResponse:
 
     form = await request.form()
     email = str(form.get("email") or "").strip()
+    opted_in = str(form.get("marketing_opt_in") or "") in {"yes", "on", "1", "true"}
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
         copy_obj = build_copy(settings)
         return templates.TemplateResponse(
@@ -788,11 +801,21 @@ async def checkout_start(request: Request) -> HTMLResponse:
                 request, copy_obj=copy_obj, offer_id=OFFER_ID,
                 plan_signature=profile_from_answers(answers_for(request)).signature(),
                 trust_points=TRUST_POINTS, unlock_items=ARTIFACT_PAID,
-                renewal_line=_renewal_line_for(copy_obj), email=email,
+                renewal_line=_renewal_line_for(copy_obj), email=email, opt_in=opted_in,
                 error="We need a working email address: the receipt is the record of what "
                       "you agreed to, and it carries your cancel link."),
             status_code=422,
         )
+
+    if opted_in:
+        # Only a tick records anything; an unticked box is neither an opt-in nor a withdrawal.
+        # Recorded before Stripe, because the abandoned-checkout clock starts here.
+        try:
+            consent.record_opt_in(email=email, visitor_key=get_visitor(request),
+                                  ip=_client_ip(request),
+                                  user_agent=request.headers.get("user-agent", ""))
+        except Exception as exc:  # consent is never a reason to block checkout
+            log.error("marketing opt-in not recorded: %s", exc)
 
     stored = answers_for(request)
     plan_signature = profile_from_answers(stored).signature()
@@ -1363,6 +1386,92 @@ async def send_notices(request: Request) -> JSONResponse:
         "transport": mailer.transport,
         "detail": [f"{result.to}: {result.transport} {result.detail}" for result in results],
     })
+
+
+# ---------------------------------------------------------------------------
+# Marketing: unsubscribe and audience sync
+# ---------------------------------------------------------------------------
+
+@app.get("/u/{token}", response_class=HTMLResponse)
+async def unsubscribe_page(request: Request, token: str) -> HTMLResponse:
+    """Confirm page. A GET never unsubscribes: mail scanners follow links, and an address
+    unsubscribed by a security scanner is a customer who silently stops hearing from us."""
+    address = marketing.email_from_token(token, settings.unsub_secret)
+    return templates.TemplateResponse(
+        request, "unsubscribe.html",
+        page_context(request, token=token, valid=address is not None, done=False,
+                     address=address or ""),
+        status_code=200 if address else 404)
+
+
+@app.post("/u/{token}", response_class=HTMLResponse)
+async def unsubscribe_submit(request: Request, token: str) -> HTMLResponse:
+    """Both the button on the confirm page and RFC 8058 one-click (the mail client POSTs
+    `List-Unsubscribe=One-Click` here). Saved locally first; the provider hears on next sync."""
+    address = marketing.email_from_token(token, settings.unsub_secret)
+    if address is None:
+        return templates.TemplateResponse(
+            request, "unsubscribe.html",
+            page_context(request, token=token, valid=False, done=False, address=""),
+            status_code=404)
+    one_click = b"List-Unsubscribe=One-Click" in (await request.body())
+    consent.unsubscribe(address, source="one_click" if one_click else "link")
+    return templates.TemplateResponse(
+        request, "unsubscribe.html",
+        page_context(request, token=token, valid=True, done=True, address=address))
+
+
+def _ops_authorised(request: Request) -> JSONResponse | None:
+    """Marketing ops routes need `X-Ops-Token`. The tunnel forwards every path, and the
+    connection from cloudflared is loopback, so a source-address check would let anyone in."""
+    if not settings.ops_token:
+        return JSONResponse({"error": "DG_OPS_TOKEN is not set"}, status_code=503)
+    given = request.headers.get("x-ops-token", "")
+    if not hmac.compare_digest(given.encode(), settings.ops_token.encode()):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return None
+
+
+@app.post("/ops/sync-contacts")
+async def sync_contacts(request: Request) -> JSONResponse:
+    """Push consent changes to Loops. Dry run unless DG_MARKETING_ENABLED and
+    DG_LOOPS_API_KEY are both set."""
+    if refused := _ops_authorised(request):
+        return refused
+    report = await anyio.to_thread.run_sync(
+        lambda: marketing.sync_contacts(settings, consent))
+    return JSONResponse({**report.as_dict(), "counts": consent.counts()})
+
+
+@app.post("/ops/fire-campaigns")
+async def fire_campaigns(request: Request) -> JSONResponse:
+    """Send due campaign events to Loops. Dry run (lists who would get what) unless
+    DG_CAMPAIGNS_ENABLED is on as well. Mail only goes if the matching loop is published."""
+    if refused := _ops_authorised(request):
+        return refused
+    price_line = build_copy(settings).price_line
+    report = await anyio.to_thread.run_sync(
+        lambda: marketing.fire_campaign_events(settings, consent, price_line=price_line))
+    return JSONResponse(report.as_dict())
+
+
+@app.post("/webhooks/loops")
+async def loops_webhook(request: Request) -> JSONResponse:
+    """Unsubscribes, bounces and spam reports from Loops, so a later sync never resubscribes
+    anyone Loops has taken off the list."""
+    body = await request.body()
+    headers = {key.lower(): value for key, value in request.headers.items()}
+    try:
+        marketing.verify_loops_webhook(settings.loops_webhook_secret, headers, body)
+        payload = json.loads(body or b"{}")
+    except marketing.WebhookError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=exc.status)
+    except ValueError:
+        return JSONResponse({"error": "body is not JSON"}, status_code=400)
+    result = await anyio.to_thread.run_sync(
+        lambda: marketing.handle_loops_webhook(consent, headers["webhook-id"], payload))
+    log.info("loops webhook %s: %s", headers["webhook-id"], result)
+    return JSONResponse({"received": True, "result": result})
 
 
 # ---------------------------------------------------------------------------

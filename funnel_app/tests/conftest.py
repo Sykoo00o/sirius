@@ -35,7 +35,7 @@ APP_MODULE_KEY = "_app_module"
 # added with Phase 3 for exactly that reason, and `quiz` because `storage` reads variant
 # identity through it, so a stale copy reports a stale `test_variable` on every event row.
 PHASE2_MODULES = ("main", "config", "storage", "session", "billing", "billing_store",
-                  "mailer", "funnel_copy", "stripe_billing", "save_offer", "telemetry", "quiz")
+                  "mailer", "funnel_copy", "stripe_billing", "save_offer", "telemetry", "quiz", "marketing")
 RAISED_KEY = "_raised"
 _URLENCODED = "application/x-www-form-urlencoded"
 

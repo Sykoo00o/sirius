@@ -63,6 +63,11 @@
         The receipt repeats the amount, the renewal amount and the renewal date, and carries a
         one-click cancel link. It is the record of what you agreed to, so an address you read.
       </p>
+      {# Unticked by default, always. Receipts go out whatever this box says. #}
+      <label class="mt-4 flex gap-3 items-start text-sm leading-relaxed cursor-pointer" for="marketing_opt_in">
+        <input type="checkbox" id="marketing_opt_in" name="marketing_opt_in" value="yes"{% if opt_in %} checked{% endif %} class="mt-1 h-4 w-4 shrink-0">
+        <span>{{ marketing_consent_text }}</span>
+      </label>
     </div>
 
     {% if error %}

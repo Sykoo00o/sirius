@@ -202,6 +202,27 @@ class FunnelSettings:
 
     support_email: str = ""
 
+    # ---- marketing email (opt-in only; see docs/EMAIL_MARKETING_PLAN.md) -------
+    #: Marketing runs on Loops (transactional stays on Resend SMTP). Off by default: with this
+    #: false the contact sync is a dry run that reports what it would push, and nothing talks
+    #: to Loops. Transactional mail ignores every field below.
+    marketing_enabled: bool = False
+    #: Separate switch for campaign events (abandoned checkout, win-back). A Loops loop only
+    #: mails when it is published in Loops *and* this is on, so each is its own approval.
+    campaigns_enabled: bool = False
+    #: One Loops team per brand: this key, its sending domain and its audience are Daygo's.
+    loops_api_key: str = ""
+    #: Optional mailing list id; opted-in contacts are added to it.
+    loops_list_id: str = ""
+    #: Signing secret for `POST /webhooks/loops` (Settings -> Webhooks in Loops).
+    loops_webhook_secret: str = ""
+    #: HMAC key for unsubscribe links. Must be stable across restarts, or every link already in
+    #: an inbox stops working, so there is no generate-at-boot fallback.
+    unsub_secret: str = ""
+    #: Shared token for the marketing ops routes. Empty = those routes refuse every call: the
+    #: tunnel forwards every path, so a loopback check would not keep them private.
+    ops_token: str = ""
+
     @property
     def database_abspath(self) -> Path:
         path = Path(self.database_path).expanduser()
@@ -257,4 +278,11 @@ class FunnelSettings:
             billing_database_path=os.getenv("FUNNEL_BILLING_DB_PATH", cls.billing_database_path),
             session_secret=os.getenv("FUNNEL_SESSION_SECRET", ""),
             support_email=os.getenv("FUNNEL_SUPPORT_EMAIL", ""),
+            marketing_enabled=_flag("DG_MARKETING_ENABLED"),
+            campaigns_enabled=_flag("DG_CAMPAIGNS_ENABLED"),
+            loops_api_key=os.getenv("DG_LOOPS_API_KEY", "").strip(),
+            loops_list_id=os.getenv("DG_LOOPS_LIST_ID", "").strip(),
+            loops_webhook_secret=os.getenv("DG_LOOPS_WEBHOOK_SECRET", "").strip(),
+            unsub_secret=os.getenv("DG_UNSUB_SECRET", "").strip(),
+            ops_token=os.getenv("DG_OPS_TOKEN", "").strip(),
         )

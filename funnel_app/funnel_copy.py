@@ -372,6 +372,10 @@ class Copy:
                     "nothing more.",
                     "We use your responses to build your plan and, in aggregate, to see how "
                     "often people finish the questionnaire. We do not sell your answers.",
+                    "Marketing email is opt-in: we send tips and offers only if you tick the box "
+                    "for them, never based on your answers, and every one has an unsubscribe link. "
+                    "Only your email address is shared with the email service that sends them. "
+                    "Receipts and account emails are separate and are sent whatever you choose.",
                     "Delete request: write to the address in the footer and the responses tied "
                     "to your visitor key are removed.",
                 ),
