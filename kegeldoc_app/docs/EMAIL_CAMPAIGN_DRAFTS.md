@@ -10,17 +10,21 @@
 | `kd_winback_30d` | https://app.loops.so/workflows/cmx6re9j900th0kyg6ag634tw |
 
 How each loop is set up:
-- **Trigger:** "Event received" with the event name above. It fires once per contact (`reEligible: false`); the app also never sends the same step twice.
+- **Trigger:** "Event received" with the event name above. It fires once per contact (`reEligible: false`).
 - **Steps:** a single email, then exit. No delay and no mailing list.
-- **Sender:** from `kegeldoc <hello@mail.kegeldoc.fit>`, reply-to `support@kegeldoc.fit`, plain format.
-- **Merge tags:** written as `{event.resumeUrl}`, `{event.priceLine}` and `{event.restartUrl}`.
+- **Sender:** from `kegeldoc <hello@mail.kegeldoc.fit>`, with **no reply-to**. Replies would go to an address with no inbox, so no email invites a reply.
+- **Design (restyled 2026-12-03):** styled format. A white card with rounded corners on cream (`#FBF7F4`), Inter, 17px body text in `#2B1145`, and a 26px heading.
+- **Logo:** at the top (a PNG uploaded to Loops, linking to kegeldoc.fit).
+- **Button:** bold white on `#C2410C`, linking to `{event.resumeUrl}` or `{event.restartUrl}`.
+- **Bottom:** a divider, then the "not medical advice" line, then Loops' footer with the unsubscribe link.
 - **Fallbacks:** `resumeUrl` and `restartUrl` fall back to `https://kegeldoc.fit/`. `priceLine` falls back to "The price is shown on the page before you pay."
-- **Footer:** Loops' automatic footer, with the unsubscribe link.
 
-Before starting a loop:
-1. Open it, click the email and send yourself a preview (paper-plane icon).
-2. Check the text, the link and the unsubscribe footer.
-3. Click Start in the inspector.
+To edit a running loop:
+1. Pause it in Loops.
+2. Edit and save.
+3. Resume it. Events that arrive while it's paused queue for up to 24 h.
+
+**The live copy is in Loops.** The sections below are the original drafts. The restyled versions add a heading per email and a button in place of the bare link. The 1 h email no longer has the "just reply" line.
 
 Only after that, set `KD_CAMPAIGNS_ENABLED=true` so the app sends the events.
 
