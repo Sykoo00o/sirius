@@ -61,6 +61,10 @@ class StripeUnavailable(StripeError):
     should treat as 'continue without charging'."""
 
 
+#: Pinned Stripe API version. Override with STRIPE_API_VERSION.
+API_VERSION = "2025-08-27.basil"
+
+
 class StripeMisconfigured(StripeError):
     """Keys present but wrong for this lane: a B2B key, or a mode mismatch with the test/live
     flag. Loud on purpose: guessing which account a charge lands on is not acceptable."""
@@ -192,8 +196,11 @@ class StripeClient:
                  idempotency_key: str = "", retries: int = 0) -> dict[str, Any]:
         headers = {
             "Authorization": f"Bearer {self.keys.secret}",
-            "Stripe-Version": os.getenv("STRIPE_API_VERSION", "2025-11-17.basil").strip()
-            or "2025-11-17.basil",
+            # 2025-08-27.basil: the last release of the basil line this client was written
+            # against. "2025-11-17.basil" never existed and Stripe answers every call with
+            # 400 "Invalid Stripe API version", so the old default made checkout impossible.
+            "Stripe-Version": os.getenv("STRIPE_API_VERSION", API_VERSION).strip()
+            or API_VERSION,
         }
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key[:255]
@@ -654,12 +661,20 @@ def event_from_webhook(event: dict[str, Any]) -> dict[str, Any]:
     # both. The event id identifies the warning when there is no charge.
     nested_id = str(obj.get("id", "") or "") if charge is not obj else ""
     card = card_of_object(obj)
-    metadata = obj.get("metadata") or charge.get("metadata") or {}
+    # Since 2025-03-31.basil an invoice no longer has a top-level `subscription` (or the
+    # subscription's metadata): both moved under `parent.subscription_details`. Without this,
+    # every renewal paid/failed event arrives with no subscription id and no visitor key, and is
+    # logged as unmatched instead of updating the member's row.
+    sub_details = ((obj.get("parent") or {}).get("subscription_details") or {}) \
+        if event_type.startswith("invoice.") else {}
+    metadata = (obj.get("metadata") or charge.get("metadata")
+                or sub_details.get("metadata") or {})
     return {
         "type": event_type,
         "id": event.get("id", ""),
         "subscription_id": obj.get("id", "") if event_type.startswith("customer.subscription")
-        else (obj.get("subscription") or charge.get("subscription") or ""),
+        else (obj.get("subscription") or charge.get("subscription")
+              or sub_details.get("subscription") or ""),
         "customer_id": obj.get("customer", ""),
         "status": obj.get("status", ""),
         "cancel_at_period_end": bool(obj.get("cancel_at_period_end")),

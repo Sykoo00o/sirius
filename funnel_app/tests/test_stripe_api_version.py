@@ -1,0 +1,48 @@
+"""The pinned Stripe API version, and invoice events in the shape that version sends."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+FUNNEL_ROOT = Path(__file__).resolve().parents[1]
+if str(FUNNEL_ROOT) not in sys.path:
+    sys.path.insert(0, str(FUNNEL_ROOT))
+
+from stripe_billing import API_VERSION, event_from_webhook          # noqa: E402
+
+
+def test_the_pinned_version_is_one_stripe_accepts():
+    # "2025-11-17.basil" was the old default and does not exist: Stripe answered 400 to every
+    # call. Basil ran 2025-03-31 to 2025-08-27; clover started 2025-09-30.
+    assert API_VERSION == "2025-08-27.basil"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}\.[a-z]+", API_VERSION)
+
+
+def test_a_basil_invoice_is_matched_through_its_parent():
+    event = {
+        "id": "evt_1", "type": "invoice.paid",
+        "data": {"object": {
+            "id": "in_1", "customer": "cus_1", "total": 2499, "metadata": {},
+            "parent": {"type": "subscription_details", "subscription_details": {
+                "subscription": "sub_123", "metadata": {"visitor_key": "v-abc"}}},
+        }},
+    }
+    summary = event_from_webhook(event)
+    assert summary["subscription_id"] == "sub_123"
+    assert summary["visitor_key"] == "v-abc"
+
+
+def test_an_old_style_invoice_still_reads_its_top_level_subscription():
+    event = {"id": "evt_2", "type": "invoice.payment_failed",
+             "data": {"object": {"id": "in_2", "subscription": "sub_old", "metadata": {}}}}
+    assert event_from_webhook(event)["subscription_id"] == "sub_old"
+
+
+def test_a_charge_event_ignores_invoice_parents():
+    event = {"id": "evt_3", "type": "charge.refunded",
+             "data": {"object": {"id": "ch_1", "amount": 299, "metadata": {"visitor_key": "v-x"},
+                                 "parent": {"subscription_details": {"subscription": "sub_no"}}}}}
+    summary = event_from_webhook(event)
+    assert summary["subscription_id"] == "" and summary["visitor_key"] == "v-x"
