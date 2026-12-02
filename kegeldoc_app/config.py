@@ -214,6 +214,23 @@ class FunnelSettings:
 
     support_email: str = ""
 
+    # ---- marketing email (opt-in only; see docs/EMAIL_MARKETING_PLAN.md) -------
+    #: Off by default: with this false the audience sync is a dry run that reports what it would
+    #: push, and nothing talks to the provider. Transactional mail ignores every field below.
+    marketing_enabled: bool = False
+    #: The marketing sender, on its own subdomain so a complaint about a newsletter cannot hurt
+    #: the deliverability of `email_from` (receipts and renewal notices).
+    marketing_from: str = ""
+    marketing_reply_to: str = ""
+    resend_api_key: str = ""
+    resend_audience_id: str = ""
+    #: HMAC key for unsubscribe links. Must be stable across restarts, or every link already in
+    #: an inbox stops working, so there is no generate-at-boot fallback.
+    unsub_secret: str = ""
+    #: Shared token for the marketing ops routes. Empty = those routes refuse every call: the
+    #: tunnel forwards every path, so a loopback check would not keep them private.
+    ops_token: str = ""
+
     @property
     def database_abspath(self) -> Path:
         path = Path(self.database_path).expanduser()
@@ -277,4 +294,12 @@ class FunnelSettings:
             billing_database_path=os.getenv("FUNNEL_BILLING_DB_PATH", cls.billing_database_path),
             session_secret=os.getenv("FUNNEL_SESSION_SECRET", ""),
             support_email=os.getenv("FUNNEL_SUPPORT_EMAIL", ""),
+            marketing_enabled=_flag("KD_MARKETING_ENABLED"),
+            marketing_from=os.getenv("KD_MARKETING_FROM", "").strip(),
+            marketing_reply_to=os.getenv("KD_MARKETING_REPLY_TO", "").strip(),
+            resend_api_key=(os.getenv("KD_RESEND_API_KEY", "")
+                            or os.getenv("RESEND_API_KEY", "")).strip(),
+            resend_audience_id=os.getenv("KD_RESEND_AUDIENCE_ID", "").strip(),
+            unsub_secret=os.getenv("KD_UNSUB_SECRET", "").strip(),
+            ops_token=os.getenv("KD_OPS_TOKEN", "").strip(),
         )

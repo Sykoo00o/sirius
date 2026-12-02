@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Email preferences &middot; {{ brand }}{% endblock %}
+
+{% block main %}
+<section class="mx-auto max-w-copy px-4 pt-8 pb-16">
+  {% if not valid %}
+    <p class="eyebrow">Link not recognised</p>
+    <h1 class="band-heading mt-4">We could not read this unsubscribe link.</h1>
+    <p class="mt-3 text-muted leading-relaxed">It may have been cut short when it was copied. Reply to any of our emails and we will take you off the list by hand.</p>
+  {% elif done %}
+    <p class="eyebrow eyebrow-moss">Done</p>
+    <h1 class="band-heading mt-4">You are unsubscribed.</h1>
+    <p class="mt-3 leading-relaxed">{{ address }} will get no more tips or offers from us. If you have a subscription, receipts and account notices still arrive, because they carry your billing details and cancel link.</p>
+  {% else %}
+    <p class="eyebrow">Email preferences</p>
+    <h1 class="band-heading mt-4">Stop tips and offers to {{ address }}?</h1>
+    <p class="mt-3 text-muted leading-relaxed">Receipts and account notices are not affected.</p>
+    <form method="post" action="/u/{{ token }}" class="mt-6">
+      <button type="submit" class="btn-primary px-6 py-3.5 font-semibold">Unsubscribe</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -370,6 +370,10 @@ class Copy:
                     "A small signed cookie remembers your answers between pages so a refresh "
                     "does not lose your progress. It identifies your browser to us, nothing more.",
                     "We do not sell your answers and we do not use them for advertising.",
+                    "Marketing email is opt-in: we send tips and offers only if you tick the box "
+                    "for them, only to your email address, never based on your answers, and every "
+                    "one has a one-click unsubscribe link. Receipts and account emails are separate "
+                    "and are sent whatever you choose.",
                     "Delete request: write to the address in the footer and the responses tied "
                     "to your visitor key are removed.",
                 ),

@@ -38,6 +38,7 @@ offer", and the second reading is the dark pattern.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import re
@@ -56,6 +57,7 @@ from fastapi.templating import Jinja2Templates
 
 import billing as billing_module
 import claims
+import marketing
 import plans
 import save_offer
 import stripe_billing
@@ -116,6 +118,8 @@ billing_store = BillingStore(settings.billing_database_abspath)
 #: higher than its trial count.
 events_store = telemetry.TelemetryStore(settings.billing_database_abspath)
 mailer = Mailer(settings)
+#: Marketing consent sits in the responses file; transactional mail never reads it.
+consent = marketing.ConsentStore(settings.database_abspath)
 codec = SessionCodec(settings.session_secret)
 
 #: `BillingService.client` is None unless charges are armed *and* a funnel key exists, so an
@@ -737,21 +741,41 @@ async def email_page(request: Request) -> HTMLResponse:
     if blocked:
         return blocked
     return templates.TemplateResponse(
-        request, "email.html", page_context(request, email=_email_of(stored), error=""))
+        request, "email.html",
+        page_context(request, email=_email_of(stored), error="", opt_in=False,
+                     consent_text=marketing.CONSENT_TEXT))
+
+
+def _client_ip(request: Request) -> str:
+    """The visitor's address as Cloudflare saw it; the socket peer is the tunnel."""
+    return (request.headers.get("cf-connecting-ip")
+            or (request.client.host if request.client else ""))
 
 
 @app.post("/email", response_class=HTMLResponse)
-async def email_submit(request: Request, email: str | None = Form(None)) -> HTMLResponse:
+async def email_submit(request: Request, email: str | None = Form(None),
+                       marketing_opt_in: str | None = Form(None)) -> HTMLResponse:
     stored, blocked = _post_quiz_gate(request)
     if blocked:
         return blocked
     value = (email or "").strip()
+    opted_in = marketing_opt_in in {"yes", "on", "1", "true"}
     if not EMAIL_RE.fullmatch(value) or len(value) > 254:
         return templates.TemplateResponse(
             request, "email.html",
-            page_context(request, email=value,
+            page_context(request, email=value, opt_in=opted_in,
+                         consent_text=marketing.CONSENT_TEXT,
                          error="Enter a working email address so we can send your plan."),
             status_code=422)
+    if opted_in:
+        # Only a tick records anything. An unticked box is not a withdrawal (that is what the
+        # unsubscribe link is for) and never an opt-in.
+        try:
+            consent.record_opt_in(email=value, visitor_key=get_visitor(request),
+                                  ip=_client_ip(request),
+                                  user_agent=request.headers.get("user-agent", ""))
+        except Exception as exc:  # consent is never a reason to block the funnel
+            log.error("marketing opt-in not recorded: %s", exc)
     stored[EMAIL_KEY] = [value]
     store.append_event(
         visitor_key=get_visitor(request), status="started", answers=stored,
@@ -1668,6 +1692,61 @@ async def send_notices(request: Request) -> JSONResponse:
         "transport": mailer.transport,
         "detail": [f"{result.to}: {result.transport} {result.detail}" for result in results],
     })
+
+
+# ---------------------------------------------------------------------------
+# Marketing: unsubscribe and audience sync
+# ---------------------------------------------------------------------------
+
+@app.get("/u/{token}", response_class=HTMLResponse)
+async def unsubscribe_page(request: Request, token: str) -> HTMLResponse:
+    """Confirm page. A GET never unsubscribes: mail scanners follow links, and an address
+    unsubscribed by a security scanner is a customer who silently stops hearing from us."""
+    address = marketing.email_from_token(token, settings.unsub_secret)
+    return templates.TemplateResponse(
+        request, "unsubscribe.html",
+        page_context(request, token=token, valid=address is not None, done=False,
+                     address=address or ""),
+        status_code=200 if address else 404)
+
+
+@app.post("/u/{token}", response_class=HTMLResponse)
+async def unsubscribe_submit(request: Request, token: str) -> HTMLResponse:
+    """Both the button on the confirm page and RFC 8058 one-click (the mail client POSTs
+    `List-Unsubscribe=One-Click` here). Saved locally first; the provider hears on next sync."""
+    address = marketing.email_from_token(token, settings.unsub_secret)
+    if address is None:
+        return templates.TemplateResponse(
+            request, "unsubscribe.html",
+            page_context(request, token=token, valid=False, done=False, address=""),
+            status_code=404)
+    one_click = b"List-Unsubscribe=One-Click" in (await request.body())
+    consent.unsubscribe(address, source="one_click" if one_click else "link")
+    return templates.TemplateResponse(
+        request, "unsubscribe.html",
+        page_context(request, token=token, valid=True, done=True, address=address))
+
+
+def _ops_authorised(request: Request) -> JSONResponse | None:
+    """Marketing ops routes need `X-Ops-Token`. The tunnel forwards every path, and the
+    connection from cloudflared is loopback, so a source-address check would let anyone in."""
+    if not settings.ops_token:
+        return JSONResponse({"error": "KD_OPS_TOKEN is not set"}, status_code=503)
+    given = request.headers.get("x-ops-token", "")
+    if not hmac.compare_digest(given.encode(), settings.ops_token.encode()):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return None
+
+
+@app.post("/ops/sync-audience")
+async def sync_audience(request: Request) -> JSONResponse:
+    """Push consent changes to the Resend audience. Dry run unless KD_MARKETING_ENABLED and
+    the key and audience id are all set."""
+    if refused := _ops_authorised(request):
+        return refused
+    report = await anyio.to_thread.run_sync(
+        lambda: marketing.sync_audience(settings, consent))
+    return JSONResponse({**report.as_dict(), "counts": consent.counts()})
 
 
 # ---------------------------------------------------------------------------

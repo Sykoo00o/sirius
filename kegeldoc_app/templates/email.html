@@ -13,6 +13,12 @@
     {% if error %}<div role="alert" class="quiz-error"><p>{{ error }}</p></div>{% endif %}
     <label class="sr-only" for="email">Email address</label>
     <input class="email-input" id="email" name="email" type="email" inputmode="email" autocomplete="email" required maxlength="254" value="{{ email or '' }}" placeholder="you@example.com" autofocus>
+    {# Unticked by default, always: consent is the visitor's action, never a pre-filled one.
+       Receipts and account emails go out whatever this box says. #}
+    <label class="consent-row" for="marketing_opt_in" style="display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14px;line-height:20px;text-align:left;cursor:pointer">
+      <input type="checkbox" id="marketing_opt_in" name="marketing_opt_in" value="yes"{% if opt_in %} checked{% endif %} style="margin-top:3px;width:18px;height:18px;flex:none">
+      <span>{{ consent_text }}</span>
+    </label>
     <p class="note-small" style="text-align:left">We use your email to save your plan and send your receipt. We never sell it. See the <a href="/policy/privacy">privacy policy</a>.</p>
     <div class="quiz-cta"><button class="btn-cta" type="submit">Continue <span aria-hidden="true">&rarr;</span></button></div>
   </form>
