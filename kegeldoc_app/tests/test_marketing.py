@@ -94,6 +94,88 @@ def test_transactional_mail_ignores_consent(mkt_client):
         "disclosure", "")
 
 
+# ---- notice vs box, by country ------------------------------------------------------------
+
+def _submit(client, email, country=None, tick=False):
+    data = {"email": email}
+    if tick:
+        data["marketing_opt_in"] = "yes"
+    headers = {"cf-ipcountry": country} if country else {}
+    return client.request("POST", "/email", data=data, headers=headers, follow_redirects=False)
+
+
+@pytest.mark.parametrize("country,box", [("US", False), ("NG", False), ("AU", False),
+                                         ("DE", True), ("GB", True), ("CA", True),
+                                         ("CH", True), ("NO", True), ("", True),
+                                         ("XX", True), ("T1", True), ("us", False)])
+def test_needs_checkbox(mkt_client, country, box):
+    assert mkt_client.main.marketing.needs_checkbox(country) is box
+
+
+@pytest.mark.parametrize("country", ["US", "NG"])
+def test_notice_countries_see_notice_and_submitting_consents(mkt_client, country):
+    _to_email_step(mkt_client)
+    m = mkt_client.main.marketing
+    page = mkt_client.request("GET", "/email", headers={"cf-ipcountry": country})
+    assert m.NOTICE_TEXT in page.text and 'id="marketing_opt_in"' not in page.text
+    assert _submit(mkt_client, "notice@example.com", country).status_code == 303
+    row = mkt_client.main.consent.get("notice@example.com")
+    assert row["opted_in"] == 1 and row["basis"] == "notice" and row["country"] == country
+    assert row["consent_text"] == m.NOTICE_TEXT
+    event = mkt_client.main.consent.events("notice@example.com")[-1]
+    assert (event["basis"], event["country"]) == ("notice", country)
+
+
+@pytest.mark.parametrize("country", ["DE", "GB", "CA", ""])
+def test_box_countries_see_box_and_unticked_records_nothing(mkt_client, country):
+    _to_email_step(mkt_client)
+    m = mkt_client.main.marketing
+    headers = {"cf-ipcountry": country} if country else {}
+    page = mkt_client.request("GET", "/email", headers=headers)
+    assert 'id="marketing_opt_in"' in page.text and m.NOTICE_TEXT not in page.text
+    _submit(mkt_client, "boxed@example.com", country)
+    assert mkt_client.main.consent.get("boxed@example.com") is None
+    _submit(mkt_client, "boxed@example.com", country, tick=True)
+    row = mkt_client.main.consent.get("boxed@example.com")
+    assert row["basis"] == "checkbox" and row["consent_text"] == m.CONSENT_TEXT
+
+
+def test_notice_never_undoes_an_unsubscribe(mkt_client):
+    _to_email_step(mkt_client)
+    store = mkt_client.main.consent
+    store.unsubscribe("left@example.com", source="link")
+    _submit(mkt_client, "left@example.com", "US")
+    assert not store.is_subscribed("left@example.com")
+    assert [e["event"] for e in store.events("left@example.com")] == ["unsubscribe"]
+
+
+def test_notice_does_not_overwrite_a_ticked_record(mkt_client):
+    _to_email_step(mkt_client)
+    store = mkt_client.main.consent
+    _submit(mkt_client, "both@example.com", "DE", tick=True)
+    _submit(mkt_client, "both@example.com", "US")
+    assert store.get("both@example.com")["basis"] == "checkbox"
+
+
+def test_old_table_gains_new_columns(tmp_path, mkt_client):
+    db = tmp_path / "old.sqlite3"
+    with sqlite3.connect(db) as conn:
+        conn.execute("create table marketing_consent (email text primary key, "
+                     "visitor_key text not null default '', opted_in integer not null default 0, "
+                     "consent_text text not null default '', consent_at text not null default '', "
+                     "source text not null default '', ip text not null default '', "
+                     "user_agent text not null default '', unsubscribed_at text not null default '', "
+                     "unsub_source text not null default '', updated_at text not null, "
+                     "synced_at text not null default '', sync_state text not null default 'pending', "
+                     "sync_detail text not null default '')")
+        conn.execute("insert into marketing_consent (email, opted_in, updated_at) "
+                     "values ('old@example.com', 1, '2026-12-02T00:00:00+00:00')")
+    store = mkt_client.main.marketing.ConsentStore(db)
+    assert store.get("old@example.com")["basis"] == ""
+    store.record_opt_in(email="new@example.com", visitor_key="v", basis="notice", country="US")
+    assert store.get("new@example.com")["country"] == "US"
+
+
 # ---- unsubscribe ---------------------------------------------------------------------------
 
 def test_token_round_trip_and_tamper(mkt_client):
@@ -398,4 +480,4 @@ def test_campaign_drafts_pass_claims_guardrail(mkt_client):
 
 def test_privacy_page_states_opt_in(mkt_client):
     page = get(mkt_client, "/policy/privacy")
-    assert "Marketing email is opt-in" in page.text
+    assert "only if you tick the box" in page.text and "Switzerland and Canada" in page.text

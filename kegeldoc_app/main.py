@@ -743,13 +743,25 @@ async def email_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(
         request, "email.html",
         page_context(request, email=_email_of(stored), error="", opt_in=False,
-                     consent_text=marketing.CONSENT_TEXT))
+                     **_consent_context(request)))
 
 
 def _client_ip(request: Request) -> str:
     """The visitor's address as Cloudflare saw it; the socket peer is the tunnel."""
     return (request.headers.get("cf-connecting-ip")
             or (request.client.host if request.client else ""))
+
+
+def _country(request: Request) -> str:
+    """Cloudflare's two-letter country for the visitor; empty when not behind Cloudflare."""
+    return request.headers.get("cf-ipcountry", "").strip().upper()
+
+
+def _consent_context(request: Request) -> dict[str, Any]:
+    """Box or notice, decided from the same header the submit handler reads, so what the
+    visitor saw is what gets recorded."""
+    return {"needs_box": marketing.needs_checkbox(_country(request)),
+            "consent_text": marketing.CONSENT_TEXT, "notice_text": marketing.NOTICE_TEXT}
 
 
 @app.post("/email", response_class=HTMLResponse)
@@ -763,19 +775,23 @@ async def email_submit(request: Request, email: str | None = Form(None),
     if not EMAIL_RE.fullmatch(value) or len(value) > 254:
         return templates.TemplateResponse(
             request, "email.html",
-            page_context(request, email=value, opt_in=opted_in,
-                         consent_text=marketing.CONSENT_TEXT,
+            page_context(request, email=value, opt_in=opted_in, **_consent_context(request),
                          error="Enter a working email address so we can send your plan."),
             status_code=422)
-    if opted_in:
-        # Only a tick records anything. An unticked box is not a withdrawal (that is what the
-        # unsubscribe link is for) and never an opt-in.
+    country = _country(request)
+    box = marketing.needs_checkbox(country)
+    # Box countries: only a tick records anything, and an unticked box is neither an opt-in
+    # nor a withdrawal. Elsewhere the notice was on screen, so submitting is the consent, on
+    # the "notice" basis, which never overrides an earlier unsubscribe.
+    if opted_in or not box:
         try:
-            consent.record_opt_in(email=value, visitor_key=get_visitor(request),
-                                  ip=_client_ip(request),
-                                  user_agent=request.headers.get("user-agent", ""))
+            consent.record_opt_in(
+                email=value, visitor_key=get_visitor(request), ip=_client_ip(request),
+                user_agent=request.headers.get("user-agent", ""), country=country,
+                basis="checkbox" if box else "notice",
+                consent_text=marketing.CONSENT_TEXT if box else marketing.NOTICE_TEXT)
         except Exception as exc:  # consent is never a reason to block the funnel
-            log.error("marketing opt-in not recorded: %s", exc)
+            log.error("marketing consent not recorded: %s", exc)
     stored[EMAIL_KEY] = [value]
     store.append_event(
         visitor_key=get_visitor(request), status="started", answers=stored,

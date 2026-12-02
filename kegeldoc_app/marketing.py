@@ -42,6 +42,26 @@ log = logging.getLogger("funnel.marketing")
 #: agreed to, not what the template says today.
 CONSENT_TEXT = "Send me tips and offers from kegeldoc by email. Unsubscribe any time."
 CONSENT_SOURCE = "email_step"
+#: Shown instead of the box where a notice is enough (see `needs_checkbox`). Submitting the
+#: email with this on screen is recorded as consent on the "notice" basis, with this text.
+NOTICE_TEXT = ("By submitting your email address, you may also receive email offers from "
+               "kegeldoc about our services. You may unsubscribe at any time.")
+
+#: Where marketing consent must be an active tick: EU and EEA (GDPR/ePrivacy), UK (UK GDPR/
+#: PECR), Switzerland and Canada (CASL). Everywhere else gets the notice. An unknown country
+#: (no Cloudflare header, "XX", Tor "T1") gets the box: the safe side of a guess.
+CHECKBOX_COUNTRIES = frozenset({
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+    "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",   # EU 27
+    "IS", "LI", "NO",                                                         # EEA
+    "GB", "CH", "CA",
+})
+
+
+def needs_checkbox(country: str) -> bool:
+    code = (country or "").strip().upper()
+    return len(code) != 2 or not code.isalpha() or code in {"XX", "T1"} \
+        or code in CHECKBOX_COUNTRIES
 
 LOOPS_BASE = "https://app.loops.so/api"
 CONTACT_SOURCE = "kegeldoc_email_step"
@@ -128,6 +148,13 @@ class ConsentStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            # Columns added after the first deploy; SQLite has no "add column if not exists".
+            for table in ("marketing_consent", "marketing_consent_events"):
+                have = {row[1] for row in conn.execute(f"pragma table_info({table})")}
+                for column in ("basis", "country"):
+                    if column not in have:
+                        conn.execute(f"alter table {table} add column {column} "
+                                     "text not null default ''")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -137,42 +164,65 @@ class ConsentStore:
 
     def _event(self, conn: sqlite3.Connection, email: str, event: str, *, at: str,
                source: str = "", consent_text: str = "", visitor_key: str = "",
-               ip: str = "", user_agent: str = "") -> None:
+               ip: str = "", user_agent: str = "", basis: str = "",
+               country: str = "") -> None:
         conn.execute(
             """insert into marketing_consent_events
-               (email, event, occurred_at, source, consent_text, visitor_key, ip, user_agent)
-               values (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (email, event, at, source, consent_text, visitor_key, ip[:64], user_agent[:300]))
+               (email, event, occurred_at, source, consent_text, visitor_key, ip, user_agent,
+                basis, country)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (email, event, at, source, consent_text, visitor_key, ip[:64], user_agent[:300],
+             basis, country[:8]))
 
     def record_opt_in(self, *, email: str, visitor_key: str, consent_text: str = CONSENT_TEXT,
                       source: str = CONSENT_SOURCE, ip: str = "", user_agent: str = "",
-                      provider_knows: bool = False) -> None:
-        """The person ticked the box. A fresh tick re-opts in after an unsubscribe, with a new
-        timestamp: it is their own new action, which is the only thing that may undo one."""
+                      provider_knows: bool = False, basis: str = "checkbox",
+                      country: str = "") -> bool:
+        """Record consent. Returns True when this changed something.
+
+        `basis="checkbox"` (or a Loops resubscribe) is an active step, so it re-opts in after
+        an unsubscribe with a new timestamp. `basis="notice"` is not: it only ever creates a
+        row for an address we have never seen, so it cannot undo an unsubscribe or overwrite a
+        stronger, ticked record.
+        """
         address = normalise(email)
         if not address:
             raise ValueError("an opt-in needs an email address")
         now = utc_now()
+        values = (address, visitor_key, consent_text, now, source, ip[:64], user_agent[:300],
+                  now, basis, country[:8])
         with self._lock, self._connect() as conn:
-            conn.execute(
-                """insert into marketing_consent
-                     (email, visitor_key, opted_in, consent_text, consent_at, source, ip,
-                      user_agent, unsubscribed_at, unsub_source, updated_at, sync_state)
-                   values (?, ?, 1, ?, ?, ?, ?, ?, '', '', ?, 'pending')
-                   on conflict(email) do update set
-                     visitor_key = excluded.visitor_key, opted_in = 1,
-                     consent_text = excluded.consent_text, consent_at = excluded.consent_at,
-                     source = excluded.source, ip = excluded.ip,
-                     user_agent = excluded.user_agent, unsubscribed_at = '',
-                     unsub_source = '', updated_at = excluded.updated_at,
-                     sync_state = excluded.sync_state""",
-                (address, visitor_key, consent_text, now, source, ip[:64], user_agent[:300], now))
+            if basis == "notice":
+                cursor = conn.execute(
+                    """insert or ignore into marketing_consent
+                         (email, visitor_key, opted_in, consent_text, consent_at, source, ip,
+                          user_agent, unsubscribed_at, unsub_source, updated_at, sync_state,
+                          basis, country)
+                       values (?, ?, 1, ?, ?, ?, ?, ?, '', '', ?, 'pending', ?, ?)""", values)
+                if cursor.rowcount != 1:
+                    return False
+            else:
+                conn.execute(
+                    """insert into marketing_consent
+                         (email, visitor_key, opted_in, consent_text, consent_at, source, ip,
+                          user_agent, unsubscribed_at, unsub_source, updated_at, sync_state,
+                          basis, country)
+                       values (?, ?, 1, ?, ?, ?, ?, ?, '', '', ?, 'pending', ?, ?)
+                       on conflict(email) do update set
+                         visitor_key = excluded.visitor_key, opted_in = 1,
+                         consent_text = excluded.consent_text, consent_at = excluded.consent_at,
+                         source = excluded.source, ip = excluded.ip,
+                         user_agent = excluded.user_agent, unsubscribed_at = '',
+                         unsub_source = '', updated_at = excluded.updated_at,
+                         sync_state = excluded.sync_state, basis = excluded.basis,
+                         country = excluded.country""", values)
             if provider_knows:
                 conn.execute("update marketing_consent set sync_state = 'synced', synced_at = ? "
                              "where email = ?", (now, address))
             self._event(conn, address, "opt_in", at=now, source=source,
                         consent_text=consent_text, visitor_key=visitor_key, ip=ip,
-                        user_agent=user_agent)
+                        user_agent=user_agent, basis=basis, country=country)
+        return True
 
     def unsubscribe(self, email: str, *, source: str, provider_knows: bool = False) -> bool:
         """Stop marketing to this address. Recorded even for an address we never had, so a
@@ -512,7 +562,8 @@ def handle_loops_webhook(consent: ConsentStore, webhook_id: str,
         return f"unsubscribed ({event})" if changed else f"already unsubscribed ({event})"
     if event in WEBHOOK_RESUBSCRIBE:
         consent.record_opt_in(email=email, visitor_key="", consent_text=RESUBSCRIBE_TEXT,
-                              source="loops:email.resubscribed", provider_knows=True)
+                              source="loops:email.resubscribed", provider_knows=True,
+                              basis="resubscribe")
         return "resubscribed"
     return f"ignored {event}"
 

@@ -370,8 +370,10 @@ class Copy:
                     "A small signed cookie remembers your answers between pages so a refresh "
                     "does not lose your progress. It identifies your browser to us, nothing more.",
                     "We do not sell your answers and we do not use them for advertising.",
-                    "Marketing email is opt-in: we send tips and offers only if you tick the box "
-                    "for them, never based on your answers, and every one has an unsubscribe link. "
+                    "Marketing email: in the EU, the UK, Switzerland and Canada we send tips and "
+                    "offers only if you tick the box for them; elsewhere, giving us your email "
+                    "address on the plan screen means you may receive them, as the screen says. "
+                    "They are never based on your answers, and every one has an unsubscribe link. "
                     "Only your email address is shared with the email service that sends them. "
                     "Receipts and account emails are separate and are sent whatever you choose.",
                     "Delete request: write to the address in the footer and the responses tied "
