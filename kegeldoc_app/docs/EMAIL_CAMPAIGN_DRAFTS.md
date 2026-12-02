@@ -1,5 +1,29 @@
 # kegeldoc campaign drafts — for owner review, NOT sent
 
+**Status (2026-12-03): built in Loops as four DRAFT loops through the API. None is started.**
+
+| Loop | Loops workflow |
+|---|---|
+| `kd_abandoned_checkout_1h` | https://app.loops.so/workflows/cmx6rd2a100qr0k0xy5fmz72z |
+| `kd_abandoned_checkout_24h` | https://app.loops.so/workflows/cmx6re80e00sj0kyj4cfu0dxx |
+| `kd_winback_14d` | https://app.loops.so/workflows/cmx6re8r800rm0k0xoi3jv6bw |
+| `kd_winback_30d` | https://app.loops.so/workflows/cmx6re9j900th0kyg6ag634tw |
+
+How each loop is set up:
+- **Trigger:** "Event received" with the event name above. It fires once per contact (`reEligible: false`); the app also never sends the same step twice.
+- **Steps:** a single email, then exit. No delay and no mailing list.
+- **Sender:** from `kegeldoc <hello@mail.kegeldoc.fit>`, reply-to `support@kegeldoc.fit`, plain format.
+- **Merge tags:** written as `{event.resumeUrl}`, `{event.priceLine}` and `{event.restartUrl}`.
+- **Fallbacks:** `resumeUrl` and `restartUrl` fall back to `https://kegeldoc.fit/`. `priceLine` falls back to "The price is shown on the page before you pay."
+- **Footer:** Loops' automatic footer, with the unsubscribe link.
+
+Before starting a loop:
+1. Open it, click the email and send yourself a preview (paper-plane icon).
+2. Check the text, the link and the unsubscribe footer.
+3. Click Start in the inspector.
+
+Only after that, set `KD_CAMPAIGNS_ENABLED=true` so the app sends the events.
+
 These go into **Loops** (marketing), not the app. Transactional mail stays on Resend.
 
 For each email: in kegeldoc's Loops team, create a loop triggered by the **event name** below and paste the copy into it.
