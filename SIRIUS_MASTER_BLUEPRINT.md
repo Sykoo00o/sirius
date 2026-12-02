@@ -508,3 +508,9 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
 - **Implemented (ops):** `kegeldoc-app` restarted; both marketing switches still off.
 - **Verified:** `/health` 200 locally and publicly; new privacy line present. `basis` and `country` columns added to `marketing_consent` and `marketing_consent_events` on the live DB (0 consent rows). Journal clean.
 - **Still open:** confirm live that Cloudflare forwards `CF-IPCountry` through the tunnel. The operator should see the notice from a non-EU connection; seeing the box means the header is missing (Cloudflare Network -> IP Geolocation), and then everyone gets the box, which is the safe side.
+
+### 2026-12-03 — VPS: kegeldoc first live Loops contact sync
+- **Git commit:** none (config only); code at `6d8a343`.
+- **Implemented (ops):** operator submitted their own address on the live email screen from Nigeria. Cloudflare passed `CF-IPCountry=NG` and the notice was shown, so consent was recorded with `basis=notice`, `country=NG` and the exact notice text. `KD_MARKETING_ENABLED=true` set in `kegeldoc_app/.env` (backup `.env.bak.<ts>`); `kegeldoc-app` restarted. `KD_CAMPAIGNS_ENABLED` still false.
+- **Verified:** `POST /ops/sync-contacts` returned `dry_run=false, subscribed=1, errors=[]`; the local row is `synced`. Loops `GET /v1/contacts/find` shows one contact with `subscribed: true` and `source: kegeldoc_email_step`, holding only email, id, source and subscribed (no quiz data). Loops returns 403 to requests with Python's default User-Agent; the app sends its own, so it is unaffected.
+- **Still open:** nothing runs the sync on a schedule. The four loops are not built; campaigns off.
