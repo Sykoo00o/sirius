@@ -554,3 +554,9 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - Visitors with no email are left out by default.
 - **Verified:** `uv run --no-project --with pytest python -m pytest crm/tests -q` gave 49 passed (13 new builder tests). They run on temp files created with the apps' own `_SCHEMA`s and cover joins across devices, a live subscription beating a cancelled one, consent-only contacts, the refund and backfill money cases, history idempotency, brand isolation, unchanged source bytes, a missing source, and the CLI. There is no local funnel data, so there was no real-data dry run. Not deployed.
 - **Still open:** step 3 (timeline query). On the VPS, the `rw` open of a WAL database may create `-shm` files, so the build must run as the app user or with group write on the StateDirectory (step 5).
+
+### 2026-12-03 21:33 UTC — kegeldoc: first abandoned-checkout email at 30 min, sweep every 5 min
+- **Git commit:** `c6465a3`; this entry is in the commit that follows it.
+- **Implemented:** the first abandoned-checkout step now fires 30 minutes after the first checkout view; before, it fired after 1 hour. It keeps the `1h` key and event name, so the existing Loops loop still matches. `kegeldoc-marketing.timer` now runs every 5 minutes, down from 15, so the email goes out 30–35 min after checkout. Requested by the operator.
+- **Verified:** 394 kegeldoc tests pass, including a new 20-min/31-min test. On the VPS: pulled, the timer unit was reinstalled and restarted (next run 21:35 UTC), and `kegeldoc-app` restarted, with health 200. A manual sweep ended with no errors. The operator's 24 h reminder fired at 18:45:38 UTC as scheduled.
+- **Still open:** the operator's test address had its 1 h event accepted by Loops at 01:00:38 UTC, but the email never arrived. Loops shows the contact subscribed and the loop live. The send has to be traced in the Loops dashboard (contact activity; the account also lists a fifth workflow).
