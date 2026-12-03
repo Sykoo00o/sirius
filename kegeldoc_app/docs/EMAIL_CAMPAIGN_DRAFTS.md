@@ -44,7 +44,7 @@ No quiz answer is ever in an event.
 
 ---
 
-## `kd_abandoned_checkout_1h` — 1 h after first checkout view (up to 12 h late)
+## `kd_abandoned_checkout_1h` — 30 min after first checkout view (up to 12 h late; event name kept)
 
 **Subject:** Your kegel plan is saved
 

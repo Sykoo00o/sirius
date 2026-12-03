@@ -30,7 +30,7 @@ loops). Nothing mails until the operator enables it and publishes the loop in Lo
   the price line only. Drafts: `docs/EMAIL_CAMPAIGN_DRAFTS.md`.
 - `POST /ops/fire-campaigns` (`X-Ops-Token`): dry run unless `KD_CAMPAIGNS_ENABLED` too. Only
   to subscribers already synced; each step claimed once, released on failure; Idempotency-Key.
-- `kegeldoc-marketing.timer` (every 15 min) runs sync then fire on the VPS since 2026-12-03.
+- `kegeldoc-marketing.timer` (every 5 min; first abandoned email 30 min after checkout) runs sync then fire on the VPS since 2026-12-03.
 
 ## Operator steps before go-live
 Create the Loops team, verify the sending domain, create the API key, the webhook

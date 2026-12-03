@@ -394,6 +394,18 @@ def _subscribe_synced(main, email, visitor="v"):
     main.consent.mark_synced(email, ok=True, detail="", seen_updated_at=row["updated_at"])
 
 
+def test_first_abandoned_email_is_due_after_30_minutes(mkt_client):
+    main, m = mkt_client.main, mkt_client.main.marketing
+    s = main.settings
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _seed_checkout_view(s.database_abspath, "va", "soon@example.com", now - timedelta(minutes=20))
+    _seed_checkout_view(s.database_abspath, "vb", "due@example.com", now - timedelta(minutes=31))
+    _subscribe_synced(main, "soon@example.com", "va")
+    _subscribe_synced(main, "due@example.com", "vb")
+    due = m.due_campaign_events(s, main.consent, price_line="$1 today", now=now)
+    assert [(e.name, e.email) for e in due] == [("kd_abandoned_checkout_1h", "due@example.com")]
+
+
 def test_abandoned_checkout_only_to_synced_subscribers(mkt_client):
     main, m = mkt_client.main, mkt_client.main.marketing
     s = main.settings

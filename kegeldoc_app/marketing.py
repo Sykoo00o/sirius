@@ -575,7 +575,9 @@ def handle_loops_webhook(consent: ConsentStore, webhook_id: str,
 #: campaign -> ((step, delay after the anchor, latest it may still go), ...). The upper bound
 #: stops a backlog from mailing someone a "you left something" note three weeks later.
 SCHEDULE: dict[str, tuple[tuple[str, timedelta, timedelta], ...]] = {
-    "abandoned_checkout": (("1h", timedelta(hours=1), timedelta(hours=12)),
+    # The first step keeps its "1h" key: the Loops loop listens for `kd_abandoned_checkout_1h`.
+    # It now fires 30 minutes after the first checkout view (sweep runs every 5 minutes).
+    "abandoned_checkout": (("1h", timedelta(minutes=30), timedelta(hours=12)),
                            ("24h", timedelta(hours=24), timedelta(hours=72))),
     "winback": (("14d", timedelta(days=14), timedelta(days=21)),
                 ("30d", timedelta(days=30), timedelta(days=40))),

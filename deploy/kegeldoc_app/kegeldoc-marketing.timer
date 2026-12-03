@@ -1,14 +1,14 @@
-# Every 15 minutes. The abandoned-checkout 1 h email then goes out 1 h to 1 h 15 min after the
-# checkout view, well inside its 12 h window, and an unsubscribe reaches Loops within 15 minutes.
+# Every 5 minutes. The first abandoned-checkout email then goes out 30 to 35 min after the
+# checkout view, well inside its 12 h window, and an unsubscribe reaches Loops within 5 minutes.
 # Persistent=true runs a missed sweep after a reboot; the sweep is idempotent.
 
 [Unit]
-Description=kegeldoc funnel marketing sweep (Loops sync + campaign events) every 15 minutes
+Description=kegeldoc funnel marketing sweep (Loops sync + campaign events) every 5 minutes
 
 [Timer]
-OnCalendar=*:0/15
+OnCalendar=*:0/5
 Persistent=true
-RandomizedDelaySec=60
+RandomizedDelaySec=20
 
 [Install]
 WantedBy=timers.target
