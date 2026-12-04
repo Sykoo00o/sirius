@@ -560,3 +560,12 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
 - **Implemented:** the first abandoned-checkout step now fires 30 minutes after the first checkout view; before, it fired after 1 hour. It keeps the `1h` key and event name, so the existing Loops loop still matches. `kegeldoc-marketing.timer` now runs every 5 minutes, down from 15, so the email goes out 30–35 min after checkout. Requested by the operator.
 - **Verified:** 394 kegeldoc tests pass, including a new 20-min/31-min test. On the VPS: pulled, the timer unit was reinstalled and restarted (next run 21:35 UTC), and `kegeldoc-app` restarted, with health 200. A manual sweep ended with no errors. The operator's 24 h reminder fired at 18:45:38 UTC as scheduled.
 - **Still open:** the operator's test address had its 1 h event accepted by Loops at 01:00:38 UTC, but the email never arrived. Loops shows the contact subscribed and the loop live. The send has to be traced in the Loops dashboard (contact activity; the account also lists a fifth workflow).
+
+### 2026-12-05 — CRM step 3: per-contact timeline (`crm/timeline.py`)
+- **Git commit:** `54da200`; this entry is in the commit that follows it.
+- **Implemented:** `timeline(crm_db, brand, responses_db, billing_db, email=|contact_id=, limit=500)` and `python -m crm.timeline --brand B --email E`. The contact comes from `crm.sqlite3`; the moments are queried live and read-only from the funnel's files, so the timeline is a query, not a copy.
+  - Each item is labelled with its source: `funnel` (quiz progress, with a run of identical statuses collapsed into one item with a count, plus app-recorded trial_events), `stripe` (webhook-recorded money, dispute, Radar, expiry), `resend` (funnel_notifications), `loops` (marketing_sends, consent events), `crm` (stage history).
+  - Items run oldest first; past the limit, the newest are kept and the result is marked truncated.
+  - Only whitelisted `detail_json` keys are shown. Quiz answers, IPs and user agents are never included.
+- **Verified:** `uv run --no-project --with pytest python -m pytest crm/tests -q` gave 58 passed (9 new): full ordering across all five sources, quiz collapsing, the field whitelist (no IP or answers in the output), lookup by id, limit, no leakage from other contacts, error cases, unchanged source and CRM bytes, and the CLI. Not deployed.
+- **Still open:** step 4 (AG-UI `crm` views). The CRM file is opened `mode=ro`; on the VPS the gateway user needs read access to it and to its `-wal`/`-shm` files.
