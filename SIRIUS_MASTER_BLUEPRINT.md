@@ -581,3 +581,17 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - `crm.build.crm_db_path()` and `source_paths()` read `CRM_DB_PATH` and `CRM_<BRAND>_RESPONSES_DB` / `_BILLING_DB` (defaults: `crm/data/crm.sqlite3` and the `/var/lib/<app>/` paths). Both CLIs use them.
 - **Verified:** `uv run --no-project --with pytest --with-requirements agui_gateway/requirements.txt python -m pytest crm/tests agui_gateway/tests -q` gave 112 passed. New tests cover the query functions (ordering, filters, cap, counts and moves, ambiguity across brands) and each CRM view through the real AG-UI endpoint: the happy path, five bad-input cases ending in a safe `RUN_ERROR`, a missing CRM database (says how to build, creates nothing), and unchanged bytes in all three databases after the views run. The existing gateway tests (token, routes, CSP, no write paths) still pass. Not checked in a browser. Not deployed.
 - **Still open:** step 5, the VPS timer for the build, plus file access for the gateway user (crm.sqlite3 and the funnel StateDirectories) and the `CRM_*` env in the gateway's unit.
+
+### 2026-12-05 — CRM step 5: rebuild timer prepared and preflighted (not installed)
+- **Git commit:** `527f4bf`; this entry is in the commit that follows it.
+- **Implemented:** `deploy/crm/`.
+  - `sirius-crm-build.service`: a oneshot running as `@RUN_USER@` (ubuntu, owner of both funnel StateDirectories). It runs `python3 -m crm.build` for kegeldoc, then routinelab. `StateDirectory=sirius-crm` with `CRM_DB_PATH=/var/lib/sirius-crm/crm.sqlite3`; `ProtectSystem=strict`; the funnel directories are `ReadWritePaths` only for WAL `-shm`. Runs at Nice 10 with idle IO.
+  - `sirius-crm-build.timer`: `*:2/15`, Persistent, 30 s random delay.
+  - `install-crm.sh`: plan-only by default. `--apply` installs the units, enables the timer and runs one build.
+  - `README.md`.
+- **Verified on the VPS (read-only):**
+  - Python 3.12.3. Both apps run as ubuntu, and the four databases are readable by it.
+  - The VPS checkout already has `crm/` steps 1–2 (at `c6465a3`).
+  - A throwaway build of real data into a temp dir gave kegeldoc 6 contacts (all `checkout_started`, all with an email) and routinelab 0. With `--include-anonymous`, kegeldoc would have 1,221 rows (1,215 of them anonymous visitors). There are no subscriptions on either brand yet. Routine Lab's responses file has no `marketing_consent` table.
+  - `install-crm.sh` plan mode, run from a temp copy, passed every check, including `systemd-analyze verify`. Afterwards: no sirius-crm unit and no `/var/lib/sirius-crm`.
+- **Still open:** install needs local commits pushed to origin, `git pull` on the VPS, then `sudo bash deploy/crm/install-crm.sh --apply`. The gateway (and with it the Web UI CRM views) is not deployed.
