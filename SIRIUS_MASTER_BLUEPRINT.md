@@ -569,3 +569,15 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - Only whitelisted `detail_json` keys are shown. Quiz answers, IPs and user agents are never included.
 - **Verified:** `uv run --no-project --with pytest python -m pytest crm/tests -q` gave 58 passed (9 new): full ordering across all five sources, quiz collapsing, the field whitelist (no IP or answers in the output), lookup by id, limit, no leakage from other contacts, error cases, unchanged source and CRM bytes, and the CLI. Not deployed.
 - **Still open:** step 4 (AG-UI `crm` views). The CRM file is opened `mode=ro`; on the VPS the gateway user needs read access to it and to its `-wal`/`-shm` files.
+
+### 2026-12-05 — CRM step 4: Web UI views (`agui_gateway` agent `crm`)
+- **Git commit:** `3db8275`; this entry is in the commit that follows it.
+- **Implemented:** a new gateway agent `crm`, all read-only, with three views:
+  - `contacts [brand= stage= limit=]`: newest stage change first, limit capped at 200.
+  - `contact email=|contact_id= [brand= limit=]`: the profile plus the `crm.timeline` items (at most 200). An email that is a contact in both brands asks for `brand=`.
+  - `stages [brand= since=7daysago]`: contacts per stage now, plus moves from `contact_stage_history`.
+  - The dashboard agent picker gains "CRM", with a hint line.
+  - New `crm/query.py` (`list_contacts`, `stage_summary`, `resolve`; opens `mode=ro`).
+  - `crm.build.crm_db_path()` and `source_paths()` read `CRM_DB_PATH` and `CRM_<BRAND>_RESPONSES_DB` / `_BILLING_DB` (defaults: `crm/data/crm.sqlite3` and the `/var/lib/<app>/` paths). Both CLIs use them.
+- **Verified:** `uv run --no-project --with pytest --with-requirements agui_gateway/requirements.txt python -m pytest crm/tests agui_gateway/tests -q` gave 112 passed. New tests cover the query functions (ordering, filters, cap, counts and moves, ambiguity across brands) and each CRM view through the real AG-UI endpoint: the happy path, five bad-input cases ending in a safe `RUN_ERROR`, a missing CRM database (says how to build, creates nothing), and unchanged bytes in all three databases after the views run. The existing gateway tests (token, routes, CSP, no write paths) still pass. Not checked in a browser. Not deployed.
+- **Still open:** step 5, the VPS timer for the build, plus file access for the gateway user (crm.sqlite3 and the funnel StateDirectories) and the `CRM_*` env in the gateway's unit.
