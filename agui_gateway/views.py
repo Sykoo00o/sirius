@@ -4,7 +4,9 @@ Rule: a view may only *read*. Marketing views call the agent's own read paths
 (`MarketingSettings.describe`, `funnel_metrics.snapshot` / `by_ad`, which run the metrics export
 with `--offline` and never write the operator sheet). Finance views are HTTP `GET`s against the
 finance agent's `/health` and `/spend/envelope`, plus one `POST /chat/ask`: a read-only chat turn
-whose only tool lists pending transactions (enforced in the finance agent, not here). Nothing here
+whose only tool lists pending transactions (enforced in the finance agent, not here). CRM views
+open `crm.sqlite3` `mode=ro` and, for one contact's timeline, the funnels' SQLite files without
+ever issuing a write (`crm.query`, `crm.timeline`). Nothing here
 approves, spends, pauses, publishes, renders, or changes a switch, and no view takes a file path.
 
 An agent may name a `fallback` view: free text that is not a view name goes there whole
@@ -187,10 +189,79 @@ def finance_views(settings: GatewaySettings,
     )}
 
 
+# ---- crm --------------------------------------------------------------------
+
+#: Timeline items per contact in one snapshot. The CLI goes to 500; a state panel does not need to.
+CRM_TIMELINE_LIMIT = 200
+
+
+def crm_views() -> dict[str, View]:
+    """Read-only views over `crm.sqlite3` (built by `python -m crm.build`) and, for one contact's
+    timeline, the funnels' own files opened without writing. Paths: `CRM_DB_PATH` and
+    `CRM_<BRAND>_RESPONSES_DB` / `CRM_<BRAND>_BILLING_DB`, read per run."""
+    from crm import query, timeline  # noqa: PLC0415 - stdlib-only, loaded on use
+    from crm.build import BuildError, crm_db_path, source_paths  # noqa: PLC0415
+
+    async def call(fn, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        except (BuildError, LookupError, ValueError) as exc:
+            raise ViewError(str(exc)) from None
+
+    def _limit(params: dict[str, str], default: int, cap: int) -> int:
+        raw = params.get("limit", str(default)).strip()
+        if not raw.isdigit() or not 1 <= int(raw) <= cap:
+            raise ViewError(f"limit must be a whole number from 1 to {cap}")
+        return int(raw)
+
+    async def contacts(params: dict[str, str]) -> ViewResult:
+        brand, stage = params.get("brand", "").strip(), params.get("stage", "").strip()
+        rows = await call(query.list_contacts, crm_db_path(), brand=brand, stage=stage,
+                          limit=_limit(params, 50, query.MAX_LIMIT))
+        scope = " ".join(x for x in (brand, stage) if x) or "all"
+        return {"filter": {"brand": brand, "stage": stage}, "count": len(rows),
+                "contacts": rows}, (f"{len(rows)} contact(s) ({scope}), most recent stage "
+                                    "change first.")
+
+    async def contact(params: dict[str, str]) -> ViewResult:
+        brand, cid = await call(query.resolve, crm_db_path(),
+                                email=params.get("email", "").strip(),
+                                contact_id=params.get("contact_id", "").strip(),
+                                brand=params.get("brand", "").strip())
+        responses, billing = source_paths(brand)
+        result = await call(timeline.timeline, crm_db_path(), brand, responses, billing,
+                            contact_id=cid,
+                            limit=_limit(params, CRM_TIMELINE_LIMIT, CRM_TIMELINE_LIMIT))
+        c = result.contact
+        flags = f" [{', '.join(c['flags'])}]" if c["flags"] else ""
+        return result.as_dict(), (f"{c['email'] or c['contact_id']} ({brand}): "
+                                  f"{c['lifecycle_stage']}{flags} since "
+                                  f"{c['stage_changed_at'][:10]}, {len(result.items)} moment(s)"
+                                  f"{' (newest kept)' if result.truncated else ''}.")
+
+    async def stages(params: dict[str, str]) -> ViewResult:
+        brand = params.get("brand", "").strip()
+        since = _day(params, "since", "7daysago")
+        data = await call(query.stage_summary, crm_db_path(), brand=brand, since=since)
+        totals = ", ".join(f"{b} {v['total']}" for b, v in data["contacts"].items()) or "none"
+        moved = sum(m["count"] for m in data["moves"])
+        return data, f"Contacts: {totals}. {moved} stage move(s) since {since}."
+
+    return {v.name: v for v in (
+        View("contacts", "contacts by brand and stage, most recent stage change first",
+             ("brand", "stage", "limit"), contacts),
+        View("contact", "one contact and its timeline (funnel, Stripe, Resend, Loops)",
+             ("email", "contact_id", "brand", "limit"), contact),
+        View("stages", "contacts per stage now, and stage moves since a day", ("brand", "since"),
+             stages),
+    )}
+
+
 #: Which view receives free text, per agent.
 FALLBACK = {"finance": "chat"}
 
 
 def registry(settings: GatewaySettings,
              finance_transport: httpx.AsyncBaseTransport | None = None) -> dict[str, dict[str, View]]:
-    return {"marketing": marketing_views(), "finance": finance_views(settings, finance_transport)}
+    return {"marketing": marketing_views(), "finance": finance_views(settings, finance_transport),
+            "crm": crm_views()}

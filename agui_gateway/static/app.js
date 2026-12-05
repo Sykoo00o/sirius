@@ -52,7 +52,9 @@ function emptyNote() {
   li.className = "empty-note";
   li.textContent = els.agent.value === "finance"
     ? "Pick a view above, or ask a question about the books in plain English."
-    : "Pick a view above, or type one, e.g. funnel_health day=yesterday.";
+    : els.agent.value === "crm"
+      ? "Pick a view above, or type one, e.g. contacts brand=kegeldoc stage=trialing, or contact email=someone@example.com."
+      : "Pick a view above, or type one, e.g. funnel_health day=yesterday.";
   els.transcript.appendChild(li);
 }
 

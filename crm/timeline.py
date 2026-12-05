@@ -37,7 +37,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from crm.build import (  # noqa: E402
-    BRANDS, DEFAULT_OUT, BuildError, _has_table, normalise, open_source,
+    BRANDS, BuildError, _has_table, crm_db_path, normalise, open_source, source_paths,
 )
 
 #: `trial_events` names that arrive from a Stripe webhook rather than from a page the app served.
@@ -233,10 +233,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--responses", type=Path)
     parser.add_argument("--billing", type=Path)
     parser.add_argument("--crm", type=Path,
-                        default=Path(os.environ.get("CRM_DB_PATH") or DEFAULT_OUT))
+                        default=crm_db_path())
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     args = parser.parse_args(argv)
-    responses, billing = BRANDS[args.brand]
+    responses, billing = source_paths(args.brand)
     try:
         result = timeline(args.crm, args.brand, args.responses or responses,
                           args.billing or billing, contact_id=args.contact_id or "",

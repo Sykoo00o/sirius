@@ -58,6 +58,19 @@ BRANDS = {
 #: Output file: `CRM_DB_PATH` if set, else under the package (`data/` is git-ignored).
 DEFAULT_OUT = PACKAGE_DIR / "data" / "crm.sqlite3"
 
+
+def crm_db_path() -> Path:
+    return Path(os.environ.get("CRM_DB_PATH", "").strip() or DEFAULT_OUT)
+
+
+def source_paths(brand: str) -> tuple[Path, Path]:
+    """(responses, billing) for a brand: `CRM_<BRAND>_RESPONSES_DB` / `CRM_<BRAND>_BILLING_DB`
+    when set, else the production StateDirectory paths in `BRANDS`."""
+    responses, billing = BRANDS[brand]
+    prefix = f"CRM_{brand.upper()}_"
+    return (Path(os.environ.get(prefix + "RESPONSES_DB", "").strip() or responses),
+            Path(os.environ.get(prefix + "BILLING_DB", "").strip() or billing))
+
 UTM_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term")
 EMAIL_KEY = "_email"
 _MONEY_IN = ("trial_paid", "rebill_succeeded")
@@ -447,11 +460,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--responses", type=Path, help="funnel responses.sqlite3")
     parser.add_argument("--billing", type=Path, help="funnel billing.sqlite3")
     parser.add_argument("--out", type=Path,
-                        default=Path(os.environ.get("CRM_DB_PATH") or DEFAULT_OUT))
+                        default=crm_db_path())
     parser.add_argument("--include-anonymous", action="store_true",
                         help="also keep visitors with no email (one contact per visitor key)")
     args = parser.parse_args(argv)
-    responses, billing = BRANDS[args.brand]
+    responses, billing = source_paths(args.brand)
     try:
         result = build(args.brand, args.responses or responses, args.billing or billing,
                        args.out, include_anonymous=args.include_anonymous)

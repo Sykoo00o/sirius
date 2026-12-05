@@ -325,3 +325,94 @@ def test_chat_token_never_reaches_the_stream(monkeypatch):
 def test_marketing_has_no_chat_fallback():
     evts = events(client().post("/agui/marketing", json=run_body("tell me a secret"), headers=AUTH))
     assert evts[2]["snapshot"]["view"] == "help"
+
+
+# ---- crm (read-only over crm.sqlite3 and the funnels' own files) --------------
+
+@pytest.fixture
+def crm_env(monkeypatch, tmp_path):
+    """A built CRM for kegeldoc with one trialing customer, wired through CRM_* env."""
+    from crm.build import build
+    from crm.tests.test_build import T0, T1, T2, Funnel
+
+    (tmp_path / "kd").mkdir()
+    funnel = Funnel(tmp_path / "kd")
+    funnel.response("v1", T0, email="ana@x.io")
+    funnel.event("v1", T1, "checkout_viewed")
+    funnel.event("v1", T2, "trial_paid", amount=299, detail={"via": "checkout"})
+    funnel.subscription("v1", "trialing", email="ana@x.io")
+    out = tmp_path / "crm.sqlite3"
+    build("kegeldoc", funnel.responses, funnel.billing, out, now=T2)
+    monkeypatch.setenv("CRM_DB_PATH", str(out))
+    monkeypatch.setenv("CRM_KEGELDOC_RESPONSES_DB", str(funnel.responses))
+    monkeypatch.setenv("CRM_KEGELDOC_BILLING_DB", str(funnel.billing))
+    return funnel, out
+
+
+def test_crm_help_lists_its_views():
+    evts = events(client().post("/agui/crm", json=run_body("help"), headers=AUTH))
+    assert [v["name"] for v in evts[2]["snapshot"]["data"]["views"]] == \
+        ["contacts", "contact", "stages"]
+
+
+def test_crm_contacts_view(crm_env):
+    evts = events(client().post("/agui/crm", json=run_body("contacts brand=kegeldoc stage=trialing"),
+                                headers=AUTH))
+    assert types(evts) == HAPPY
+    data = evts[2]["snapshot"]["data"]
+    assert data["count"] == 1 and data["contacts"][0]["email"] == "ana@x.io"
+    assert evts[4]["delta"] == "1 contact(s) (kegeldoc trialing), most recent stage change first."
+
+
+def test_crm_contact_view_has_timeline(crm_env):
+    body = run_body(forwardedProps={"view": "contact", "params": {"email": "ana@x.io"}})
+    evts = events(client().post("/agui/crm", json=body, headers=AUTH))
+    assert types(evts) == HAPPY
+    data = evts[2]["snapshot"]["data"]
+    # Same timestamp: ties sort by source, so the CRM's stage change precedes Stripe's row.
+    assert [(i["source"], i["kind"]) for i in data["items"]][-2:] == \
+        [("crm", "stage_changed"), ("stripe", "trial_paid")]
+    assert data["contact"]["lifecycle_stage"] == "trialing"
+    assert evts[4]["delta"].startswith("ana@x.io (kegeldoc): trialing since 2026-12-01")
+
+
+def test_crm_stages_view(crm_env):
+    evts = events(client().post("/agui/crm", json=run_body("stages since=2026-11-01"),
+                                headers=AUTH))
+    data = evts[2]["snapshot"]["data"]
+    assert data["contacts"] == {"kegeldoc": {"total": 1, "by_stage": {"trialing": 1}}}
+    assert "1 stage move(s) since 2026-11-01" in evts[4]["delta"]
+
+
+@pytest.mark.parametrize("text, message", [
+    ("contacts brand=acme", "brand must be one of"),
+    ("contacts limit=0", "limit must be"),
+    ("contact", "give email="),
+    ("contact email=nobody@x.io", "no contact for nobody@x.io"),
+    ("stages since=soonish", "since must be"),
+])
+def test_crm_bad_input_is_a_safe_run_error(crm_env, text, message):
+    evts = events(client().post("/agui/crm", json=run_body(text), headers=AUTH))
+    assert types(evts) == ["RUN_STARTED", "RUN_ERROR"]
+    assert evts[1]["code"] == "view_error" and message in evts[1]["message"]
+
+
+def test_crm_without_a_built_db_says_how_to_build(monkeypatch, tmp_path):
+    monkeypatch.setenv("CRM_DB_PATH", str(tmp_path / "none.sqlite3"))
+    evts = events(client().post("/agui/crm", json=run_body("contacts"), headers=AUTH))
+    assert types(evts) == ["RUN_STARTED", "RUN_ERROR"]
+    assert "python -m crm.build" in evts[1]["message"]
+    assert not (tmp_path / "none.sqlite3").exists()
+
+
+def test_crm_views_write_nothing(crm_env):
+    funnel, out = crm_env
+    import sqlite3
+    with sqlite3.connect(out) as c:
+        c.execute("pragma wal_checkpoint(truncate)")
+    paths = (funnel.responses, funnel.billing, out)
+    before = [p.read_bytes() for p in paths]
+    c = client()
+    for text in ("contacts", "contact email=ana@x.io", "stages"):
+        assert types(events(c.post("/agui/crm", json=run_body(text), headers=AUTH))) == HAPPY
+    assert [p.read_bytes() for p in paths] == before
