@@ -622,3 +622,29 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - **Before the restart:** loading `finance_agent` with the production venv (Python 3.12.3), with only `backend/` on the path (as the unit runs it), found `crm` through the appended repo root and resolved `/var/lib/sirius-crm/crm.sqlite3` with no `CRM_DB_PATH`. `handle_telegram_crm()` and the `/crm` keyword route both returned "kegeldoc 6 — checkout started 6 / routinelab 0 / Last 24 h: 6 move(s)".
   - **After the restart:** `active`, `/health` returned `ok: true, db: true, dry_run: true`, no error lines in the last minute of the journal, and `sirius-supervisor` still active.
 - **Still open:** the operator sends `/crm` in Telegram to confirm the live reply. CRM steps 7 (Loops `lifecycleStage`, pending a privacy decision) and 8 (Resend webhook) remain. The AG-UI gateway is not deployed.
+
+### 2026-12-05 01:47 UTC — Dashboard public at https://crm.vegastudios.site (password login) + retargeting export
+- **Git commits:** `1659740` (crm/export.py), `67f4ec9` (gateway login and export), `288f6ae` (deploy); this entry is in the commit that follows. All pushed and pulled on the VPS.
+- **Decisions (operator, 2026-12-05):** hostname `crm.vegastudios.site`; the gateway's own password login page (no Cloudflare Access); the export covers both brands, with kegeldoc flagged for Meta's health-information terms.
+- **Implemented:**
+  - **`crm.export`:** one `email` column of SHA-256 hashed normalised addresses, per brand and stages. Unsubscribed, disputed, refunded and fraud-flagged contacts are always left out, and `disputed`/`refunded` cannot be chosen. kegeldoc files are named `kegeldoc-SENSITIVE-HEALTH-…` and carry a warning. The summary reports Meta's 100-person minimum. CLI and dashboard both available.
+  - **Gateway login (`agui_gateway/auth.py`):**
+    - PBKDF2-SHA256 hash, set only through the interactive `python -m agui_gateway.set_password`.
+    - Signed session cookie (HttpOnly, SameSite=Strict, Secure, 12 h), bound to the password hash.
+    - Lockout: 5 failures per CF-Connecting-IP, or 30 overall, within 15 min locks for 15 min.
+    - Same-origin check on cookie requests. Fixed login messages, never echoed.
+  - **New routes:** `/login`, `/logout`, `/session`, `/export.csv`.
+  - **Dashboard:** the CRM agent gains `audience` (preview plus a download link), with Sign out and the token field hidden when signed in.
+- **Deployed (ops):** `sudo bash deploy/agui_gateway/install-agui.sh --apply`.
+  - `agui_gateway/.venv` built from the pinned requirements.
+  - `agui_gateway/.env` created at 0600 with a random bearer token and session secret, not in git.
+  - `sirius-agui.service` on 127.0.0.1:8095 as ubuntu.
+  - Ingress rule added before the catch-all (backup `/etc/cloudflared/config.yml.bak.20261205T014735Z`); `ingress validate` OK and the rule matches.
+  - CNAME `crm.vegastudios.site` created through `cloudflared tunnel route dns`.
+  - cloudflared restarted, a few-second tunnel blip for the funnels.
+- **Verified:**
+  - **Tests:** 146 CRM plus gateway tests passed (32 new: export; hashing; cookie signing, expiry and invalidation on password change; redirect; cookie flags; lockout per client and overall; cross-origin refusal; message not echoed; logout; export auth, filename and 400s; audience view; set_password writes only the hash, 0600, keeps other lines).
+  - **Public checks:** `/login` returns 200 with "not configured" (login not set yet). A well-formed `/agui/crm` run without auth gets 401; `/export.csv` without auth gets 401; a login POST goes to `?e=off`.
+  - **Funnels after the restart:** kegeldoc.fit, routinelab and sirius.vegastudios.site `/health` all 200. sirius-agui, cloudflared, funnel-app, kegeldoc-app and sirius-finance are active.
+  - **Browser:** the login page renders at the public URL.
+- **Still open:** the operator sets the password: `cd /home/ubuntu/Sirius && agui_gateway/.venv/bin/python -m agui_gateway.set_password`, then `sudo systemctl restart sirius-agui`. Until then `/` serves the static page in token mode, which holds no data, and every data route needs the random token. No HSTS header is set by the app.
