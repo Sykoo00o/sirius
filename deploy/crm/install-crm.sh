@@ -41,6 +41,8 @@ as_user() {
 
 TMP=$(mktemp -d)
 chmod 0755 "$TMP"
+# Under sudo the temp dir is root's; the throwaway build runs as RUN_USER and writes into it.
+if [ "$(id -u)" = 0 ] && id "$RUN_USER" >/dev/null 2>&1; then chown "$RUN_USER" "$TMP"; fi
 trap 'rm -rf "$TMP"' EXIT
 
 say "== CRM rebuild timer preflight ($([ "$APPLY" = 1 ] && echo APPLY || echo "plan only")) =="

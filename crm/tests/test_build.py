@@ -249,3 +249,18 @@ def test_cli_missing_source_exits_1(tmp_path, capsys):
                            "--billing", str(tmp_path / "b"), "--out", str(tmp_path / "o")])
     assert code == 1
     assert "crm build failed" in capsys.readouterr().err
+
+
+def test_cli_unwritable_output_is_one_line(funnel, tmp_path, capsys):
+    funnel.response("v1", T0, email="l@x.io")
+    blocked = tmp_path / "ro"
+    blocked.mkdir()
+    blocked.chmod(0o500)
+    try:
+        code = crm_build.main(["--brand", "kegeldoc", "--responses", str(funnel.responses),
+                               "--billing", str(funnel.billing),
+                               "--out", str(blocked / "crm.sqlite3")])
+    finally:
+        blocked.chmod(0o700)
+    assert code == 1
+    assert capsys.readouterr().err.startswith("crm build failed: unable to open database file")

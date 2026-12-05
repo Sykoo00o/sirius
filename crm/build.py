@@ -468,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = build(args.brand, args.responses or responses, args.billing or billing,
                        args.out, include_anonymous=args.include_anonymous)
-    except (BuildError, ValueError) as exc:
+    except (BuildError, ValueError, sqlite3.Error) as exc:
         print(f"crm build failed: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result.as_dict(), sort_keys=True))
