@@ -1,0 +1,40 @@
+# Rebuild the CRM read model (crm.sqlite3) from both funnel apps' SQLite files.
+#
+# Runs as the same user as funnel-app and kegeldoc-app, because their StateDirectories are 0750
+# and owned by it. `crm.build` never issues a write to a funnel database, but it opens them the way
+# the funnels' metrics export does (sqlite `mode=rw`, no write), and a WAL reader may need to
+# create or map the `-shm` side file; so the two directories are listed in ReadWritePaths rather
+# than left read-only by ProtectSystem=strict. The only file it writes is /var/lib/sirius-crm.
+#
+# Two ExecStart lines run in order; a failure on the first stops the second and fails the unit,
+# which is what `systemctl --failed` should show. An unknown subscription status is such a failure
+# on purpose (`crm/stages.py`): a new status needs a stage chosen for it.
+
+[Unit]
+Description=Sirius CRM: rebuild contacts and lifecycle stages from the funnel databases
+After=kegeldoc-app.service funnel-app.service
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+Group=@RUN_USER@
+WorkingDirectory=@REPO_DIR@
+StateDirectory=sirius-crm
+StateDirectoryMode=0750
+Environment=CRM_DB_PATH=/var/lib/sirius-crm/crm.sqlite3
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@PYTHON@ -m crm.build --brand kegeldoc
+ExecStart=@PYTHON@ -m crm.build --brand routinelab
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=sirius-crm-build
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kegeldoc-app /var/lib/funnel-app
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

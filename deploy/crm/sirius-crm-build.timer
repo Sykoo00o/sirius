@@ -1,0 +1,16 @@
+# Every 15 minutes, offset to :02/:17/:32/:47 so it does not start in the same second as the
+# kegeldoc marketing sweep (every 5 minutes on the :x0/:x5 mark). The interval is the resolution
+# of `stage_changed_at`: a stage change is stamped with the time of the first build that saw it.
+# A timeline in the Web UI is always live; only the contact list waits for this.
+# Persistent=true runs a missed build after a reboot; the build is idempotent.
+
+[Unit]
+Description=Sirius CRM rebuild every 15 minutes
+
+[Timer]
+OnCalendar=*:2/15
+Persistent=true
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
