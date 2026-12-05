@@ -1,0 +1,38 @@
+# The Sirius dashboard (AG-UI gateway) behind crm.vegastudios.site.
+#
+# Listens on 127.0.0.1:8095 only; the Cloudflare tunnel is the one way in from outside. Login is
+# the gateway's own password page (agui_gateway/auth.py); without AGUI_LOGIN_* in the env file the
+# page says "not configured" and every data route answers 401/503, so a half-set-up box serves
+# nothing. Runs as the funnels' user because the CRM timeline reads their 0750 StateDirectories
+# (no write is ever issued) and the CRM file lives in /var/lib/sirius-crm.
+
+[Unit]
+Description=Sirius dashboard (AG-UI gateway: CRM, marketing, finance views)
+After=network-online.target sirius-finance.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@RUN_USER@
+Group=@RUN_USER@
+WorkingDirectory=@REPO_DIR@
+EnvironmentFile=@REPO_DIR@/agui_gateway/.env
+Environment=AGUI_GATEWAY_HOST=127.0.0.1
+Environment=AGUI_GATEWAY_PORT=8095
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@REPO_DIR@/agui_gateway/.venv/bin/python -m agui_gateway
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=sirius-agui
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
