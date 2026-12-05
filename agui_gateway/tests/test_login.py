@@ -111,6 +111,20 @@ def test_cross_origin_cookie_run_is_refused(login):
     assert sign_in(browser(), Origin="https://evil.example").status_code == 403
 
 
+def test_browser_form_post_with_null_origin(login):
+    """Chrome sends `Origin: null` for a form POST under a no-referrer policy; the browser's
+    Sec-Fetch-Site then decides. This is the bug the first public login hit."""
+    ok = sign_in(browser(), Origin="null", **{"Sec-Fetch-Site": "same-origin"})
+    assert ok.status_code == 303 and ok.headers["location"] == "/"
+    for site in ("cross-site", "same-site", None):
+        headers = {"Origin": "null", **({"Sec-Fetch-Site": site} if site else {})}
+        assert sign_in(browser(), **headers).status_code == 403, site
+
+
+def test_login_page_lets_the_browser_send_its_origin(login):
+    assert browser().get("/login").headers["referrer-policy"] == "same-origin"
+
+
 def test_wrong_password_and_lockout(login):
     c = browser()
     for _ in range(auth.PER_CLIENT_FAILURES - 1):

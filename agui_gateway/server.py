@@ -84,9 +84,12 @@ PAGE_HEADERS = {
     "Cache-Control": "no-store",
 }
 #: The login page is the one place a form may post (to itself).
+#: `same-origin` rather than `no-referrer` here: under `no-referrer` a browser sends the form's
+#: POST with `Origin: null`, which the same-origin check would have to refuse.
 LOGIN_HEADERS = {**PAGE_HEADERS,
                  "Content-Security-Policy": PAGE_HEADERS["Content-Security-Policy"].replace(
-                     "form-action 'none'", "form-action 'self'")}
+                     "form-action 'none'", "form-action 'self'"),
+                 "Referrer-Policy": "same-origin"}
 #: `?e=` codes on /login -> the one fixed sentence shown. Nothing from the request is echoed.
 LOGIN_MESSAGES = {
     "bad": "Wrong username or password.",
@@ -107,7 +110,12 @@ def _client(request: Request) -> str:
 def _same_origin(request: Request) -> None:
     """Cookie-authenticated writes and runs must come from this site's own page."""
     origin = request.headers.get("origin")
-    if origin and urllib.parse.urlsplit(origin).netloc != request.headers.get("host", ""):
+    if origin == "null":
+        # A privacy-mode form post. Fall back to the browser's own judgement of where the
+        # request came from; a missing header (not a browser) is refused as well.
+        if request.headers.get("sec-fetch-site") not in ("same-origin", "none"):
+            raise HTTPException(403, "cross-origin request refused")
+    elif origin and urllib.parse.urlsplit(origin).netloc != request.headers.get("host", ""):
         raise HTTPException(403, "cross-origin request refused")
 
 
