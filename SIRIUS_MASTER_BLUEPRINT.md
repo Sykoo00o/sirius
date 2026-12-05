@@ -602,3 +602,15 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
 - **Implemented (ops):** `--apply` installed `sirius-crm-build.service` and `.timer` (RUN_USER=ubuntu, REPO_DIR=/home/ubuntu/Sirius, /usr/bin/python3 3.12.3), enabled the timer and ran one build. No funnel unit, `.env` or database was touched.
 - **Verified:** all preflight checks ok, including `systemd-analyze verify`. The first run had `Result=success`: kegeldoc 6 contacts (`checkout_started`), routinelab 0. A second manual run gave `stage_changes: 0` (idempotent). `/var/lib/sirius-crm/crm.sqlite3` is owned by ubuntu, with the directory at 0750. The timer is active, every 15 min at :02/:17/:32/:47. funnel-app, kegeldoc-app and kegeldoc-marketing.timer are still active; `systemctl --failed` is empty.
 - **Still open:** the AG-UI gateway (and with it the Web UI CRM views) is not deployed. CRM steps 6–8 remain (Telegram `/digest` counts, Loops `lifecycleStage` pending a privacy decision, Resend webhook).
+
+### 2026-12-05 — CRM step 6: `/crm` counts on the live Telegram bot (not deployed)
+- **Git commit:** `02e4347`; this entry is in the commit that follows it.
+- **Decision:** the plan named the engine's `/digest`, but that bot (`backend/engine/telegram_bot.py`) is not running on the VPS. Only `sirius-finance` is live, so the counts went into its keyword commands as `/crm`.
+- **Implemented:**
+  - `finance_agent.handle_telegram_crm()`, routed from `/crm` before any model call and listed in `TG_HELP`. It shows a built time, one line per brand (total plus per-stage counts) and the stage moves in the last 24 h.
+  - Counts only: no email, name or contact id goes to Telegram. A missing CRM file gives an "unavailable" reply.
+  - The `crm` import is guarded (it appends the repo root, never prepends), so a failure only disables `/crm`.
+  - `crm.build.crm_db_path()` falls back to `/var/lib/sirius-crm/crm.sqlite3` when `CRM_DB_PATH` is unset and that file exists.
+  - `crm.query.stage_summary` adds `built_at`.
+- **Verified:** `backend/.venv/bin/python -m pytest backend/tests -q` gave 69 passed (6 new: the exact reply lines, no `@` or name in the reply, quiet day, missing database, keyword routing plus help, path precedence). CRM plus gateway gave 113 passed. Not pushed. `sirius-finance` not restarted.
+- **Still open:** push, `git pull` on the VPS, `sudo systemctl restart sirius-finance`, then `/crm` in Telegram.
