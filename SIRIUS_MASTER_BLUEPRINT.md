@@ -648,3 +648,9 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - **Funnels after the restart:** kegeldoc.fit, routinelab and sirius.vegastudios.site `/health` all 200. sirius-agui, cloudflared, funnel-app, kegeldoc-app and sirius-finance are active.
   - **Browser:** the login page renders at the public URL.
 - **Still open:** the operator sets the password: `cd /home/ubuntu/Sirius && agui_gateway/.venv/bin/python -m agui_gateway.set_password`, then `sudo systemctl restart sirius-agui`. Until then `/` serves the static page in token mode, which holds no data, and every data route needs the random token. No HSTS header is set by the app.
+
+### 2026-12-05 — Fix: browser login at crm.vegastudios.site refused as cross-origin
+- **Git commit:** `b9c6124`, pushed and pulled; `sirius-agui` restarted (the operator had already set the login, and the env holds a PBKDF2 hash). This entry is in the commit that follows.
+- **Cause:** the operator's first sign-in got `{"detail":"cross-origin request refused"}`. The login page sent `Referrer-Policy: no-referrer`, under which Chrome posts the form with `Origin: null`. The same-origin check compared that to the Host and refused. The earlier deploy check used curl with a real Origin, so it missed this.
+- **Fix:** the login page now sends `Referrer-Policy: same-origin`, and an `Origin: null` request is accepted only when `Sec-Fetch-Site` is `same-origin` or `none`.
+- **Verified:** 148 tests passed (3 new). Public: a null-origin POST with `Sec-Fetch-Site: same-origin` reaches the password check (303 to `?e=bad` with a probe password); with `cross-site` it gets 403.
