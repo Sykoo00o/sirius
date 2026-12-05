@@ -67,6 +67,22 @@ try:
 except ImportError:  # pragma: no cover - depends on launcher, not on this file
     llm_routing = None  # type: ignore[assignment]
 
+# The CRM read model (`crm/` at the repo root), for the counts-only `/crm` reply. Guarded the
+# same way as the router: the repo root is appended (never prepended, so it cannot shadow a
+# module in this directory), and a failure leaves `/crm` answering "unavailable" while every
+# money path runs as before.
+try:
+    from crm import query as crm_query
+    from crm.build import BRANDS as CRM_BRANDS, crm_db_path
+except ImportError:
+    sys.path.append(str(Path(__file__).resolve().parent.parent))
+    try:
+        from crm import query as crm_query
+        from crm.build import BRANDS as CRM_BRANDS, crm_db_path
+    except ImportError:  # pragma: no cover - depends on the checkout, not on this file
+        crm_query = None  # type: ignore[assignment]
+        CRM_BRANDS, crm_db_path = {}, None  # type: ignore[assignment]
+
 try:
     import psycopg
     from psycopg.rows import dict_row
@@ -1994,9 +2010,46 @@ TG_HELP = (
     "• <code>/status</code> — live ledger + queue\n"
     "• <code>/pending</code> — tier-2 approvals waiting\n"
     "• <code>/tick</code> — run a supervisor cycle now\n"
+    "• <code>/crm</code> — contacts per stage, moves in the last 24 h\n"
     "• <code>/approve &lt;id&gt;</code> · <code>/reject &lt;id&gt;</code>\n"
     "• or tap ✅/❌ on an approval card"
 )
+
+
+#: Stage names as a person reads them in a chat line.
+def _stage_label(stage: str) -> str:
+    return stage.replace("_", " ")
+
+
+def handle_telegram_crm(now: datetime | None = None) -> str:
+    """Counts only: contacts per brand and stage, and stage moves in the last 24 h.
+
+    No email, name or id ever goes into this reply: Telegram history is kept by a third party
+    and is easy to forward. One contact is looked up in the Web UI, behind its token. Reads the
+    CRM file `mode=ro` (`crm.query`) and never the funnel databases.
+    """
+    if crm_query is None or crm_db_path is None:
+        return "📇 CRM unavailable: the <code>crm</code> package is not importable here."
+    since = ((now or datetime.now(UTC)) - timedelta(hours=24)).replace(microsecond=0).isoformat()
+    try:
+        data = crm_query.stage_summary(crm_db_path(), since=since)
+    except Exception as exc:  # noqa: BLE001 - a missing CRM file is a reply, not a 500
+        return f"📇 CRM unavailable: {_escape(str(exc)[:200])}"
+    built = data.get("built_at", "")
+    lines = ["📇 <b>CRM</b>" + (f" · built {_escape(built[11:16])} UTC" if built else "")]
+    for brand in sorted(set(CRM_BRANDS) | set(data["contacts"])):
+        entry = data["contacts"].get(brand, {"total": 0, "by_stage": {}})
+        stages = ", ".join(f"{_stage_label(k)} {v}" for k, v in entry["by_stage"].items())
+        lines.append(f"<b>{_escape(brand)}</b> {entry['total']}"
+                     + (f" — {_escape(stages)}" if stages else ""))
+    moves = data["moves"]
+    if moves:
+        lines.append(f"Last 24 h: {sum(m['count'] for m in moves)} move(s) — " + _escape(", ".join(
+            f"{m['brand']} {_stage_label(m['from'])}→{_stage_label(m['to'])} {m['count']}"
+            for m in moves)))
+    else:
+        lines.append("Last 24 h: no stage moves.")
+    return "\n".join(lines)
 
 
 def handle_telegram_message(store: FinanceStore, text: str) -> str:
@@ -2019,6 +2072,8 @@ def handle_telegram_message(store: FinanceStore, text: str) -> str:
         return handle_telegram_decide(store, TG_ACTION_REJECT, t.partition(" ")[2].strip())
     if low.startswith("/pending"):
         return handle_telegram_pending(store)
+    if low.startswith("/crm"):
+        return handle_telegram_crm()
     if low.startswith("/tick"):
         store.log("info", "TELEGRAM", "manual supervisor tick triggered via Telegram",
                   is_audit=True)

@@ -55,12 +55,17 @@ BRANDS = {
                  Path("/var/lib/kegeldoc-app/billing.sqlite3")),
 }
 
-#: Output file: `CRM_DB_PATH` if set, else under the package (`data/` is git-ignored).
+#: Output file: `CRM_DB_PATH` if set, else the installed timer's file when it exists (so a
+#: reader on the VPS needs no extra setting), else under the package (`data/` is git-ignored).
 DEFAULT_OUT = PACKAGE_DIR / "data" / "crm.sqlite3"
+INSTALLED_DB = Path("/var/lib/sirius-crm/crm.sqlite3")
 
 
 def crm_db_path() -> Path:
-    return Path(os.environ.get("CRM_DB_PATH", "").strip() or DEFAULT_OUT)
+    configured = os.environ.get("CRM_DB_PATH", "").strip()
+    if configured:
+        return Path(configured)
+    return INSTALLED_DB if INSTALLED_DB.is_file() else DEFAULT_OUT
 
 
 def source_paths(brand: str) -> tuple[Path, Path]:

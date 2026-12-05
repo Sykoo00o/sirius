@@ -76,6 +76,8 @@ def stage_summary(crm_db: Path, *, brand: str = "", since: str = "") -> dict[str
     _check(brand)
     filt, args = ("where brand = ?", [brand]) if brand else ("", [])
     with _open(crm_db) as conn:
+        built_at = conn.execute(f"select max(built_at) from contacts {filt}",
+                                args).fetchone()[0] or ""
         now = conn.execute(f"select brand, lifecycle_stage as stage, count(*) as n "
                            f"from contacts {filt} group by brand, lifecycle_stage",
                            args).fetchall()
@@ -92,6 +94,7 @@ def stage_summary(crm_db: Path, *, brand: str = "", since: str = "") -> dict[str
         by_brand.setdefault(r["brand"], {})[r["stage"]] = r["n"]
     return {
         "since": since,
+        "built_at": built_at,
         "contacts": {b: {"total": sum(s.values()), "by_stage": s} for b, s in by_brand.items()},
         "moves": [{"brand": r["brand"], "from": r["previous_stage"] or "(new)", "to": r["stage"],
                    "count": r["n"]}
