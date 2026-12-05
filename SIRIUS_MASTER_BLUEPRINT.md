@@ -614,3 +614,11 @@ async def telegram_webhook(update: dict[str, Any] = Body(...), store: FinanceSto
   - `crm.query.stage_summary` adds `built_at`.
 - **Verified:** `backend/.venv/bin/python -m pytest backend/tests -q` gave 69 passed (6 new: the exact reply lines, no `@` or name in the reply, quiet day, missing database, keyword routing plus help, path precedence). CRM plus gateway gave 113 passed. Not pushed. `sirius-finance` not restarted.
 - **Still open:** push, `git pull` on the VPS, `sudo systemctl restart sirius-finance`, then `/crm` in Telegram.
+
+### 2026-12-05 — VPS: `/crm` live on the Telegram bot (sirius-finance restarted)
+- **Git commits:** `02e4347` (code) and `4b88cc4`, pushed and pulled on the VPS; this entry is in the commit that follows.
+- **Implemented (ops):** `git pull --ff-only` on the VPS (no local tracked changes there), then `sudo systemctl restart sirius-finance` (pid 1122254 → 1545100). No `.env`, unit or switch changed.
+- **Verified:**
+  - **Before the restart:** loading `finance_agent` with the production venv (Python 3.12.3), with only `backend/` on the path (as the unit runs it), found `crm` through the appended repo root and resolved `/var/lib/sirius-crm/crm.sqlite3` with no `CRM_DB_PATH`. `handle_telegram_crm()` and the `/crm` keyword route both returned "kegeldoc 6 — checkout started 6 / routinelab 0 / Last 24 h: 6 move(s)".
+  - **After the restart:** `active`, `/health` returned `ok: true, db: true, dry_run: true`, no error lines in the last minute of the journal, and `sirius-supervisor` still active.
+- **Still open:** the operator sends `/crm` in Telegram to confirm the live reply. CRM steps 7 (Loops `lifecycleStage`, pending a privacy decision) and 8 (Resend webhook) remain. The AG-UI gateway is not deployed.
