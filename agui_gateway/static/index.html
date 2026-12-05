@@ -23,7 +23,11 @@
           <option value="crm">CRM</option>
         </select>
       </label>
-      <label class="field grow">
+      <div id="who" class="who" hidden>
+        <span id="who-name"></span>
+        <button id="signout" class="signout" type="button">Sign out</button>
+      </div>
+      <label id="token-field" class="field grow">
         <span>Gateway token</span>
         <input id="token" type="password" placeholder="AGUI_GATEWAY_TOKEN" spellcheck="false">
       </label>

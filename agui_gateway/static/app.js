@@ -9,7 +9,11 @@ const els = {
   agent: $("agent"), token: $("token"), views: $("views"), transcript: $("transcript"),
   composer: $("composer"), message: $("message"), send: $("send"), state: $("state"),
   log: $("log"), clearLog: $("clear-log"), dot: document.querySelector(".dot"),
+  tokenField: $("token-field"), who: $("who"), whoName: $("who-name"), signout: $("signout"),
 };
+
+// Signed-in session (password login) or nothing; the token field is for local/script use.
+let session = { login_enabled: false, user: "" };
 
 const store = {
   get(key) { try { return sessionStorage.getItem(key) || ""; } catch { return ""; } },
@@ -53,7 +57,7 @@ function emptyNote() {
   li.textContent = els.agent.value === "finance"
     ? "Pick a view above, or ask a question about the books in plain English."
     : els.agent.value === "crm"
-      ? "Pick a view above, or type one, e.g. contacts brand=kegeldoc stage=trialing, or contact email=someone@example.com."
+      ? "Pick a view above, or type one, e.g. contacts brand=kegeldoc stage=trialing, contact email=someone@example.com, or audience brand=routinelab stages=checkout_started,lead for a retargeting file."
       : "Pick a view above, or type one, e.g. funnel_health day=yesterday.";
   els.transcript.appendChild(li);
 }
@@ -126,6 +130,24 @@ function viewsHint(text) {
   els.views.replaceChildren(s);
 }
 
+// A retargeting preview carries a same-site download path; anything else is ignored.
+function audienceLink(li, snap) {
+  const data = snap && snap.view === "audience" ? snap.data : null;
+  if (!li || !data || typeof data.download !== "string" || !data.download.startsWith("/export.csv?")) return;
+  if (data.warning) {
+    const w = document.createElement("span");
+    w.className = "warning";
+    w.textContent = `⚠ ${data.warning}`;
+    li.appendChild(w);
+  }
+  const a = document.createElement("a");
+  a.className = "download";
+  a.href = data.download;
+  a.download = data.filename || "";
+  a.textContent = `Download CSV (${data.rows} hashed emails)`;
+  li.appendChild(a);
+}
+
 // ---- AG-UI run -------------------------------------------------------------
 
 async function* sse(response) {
@@ -150,7 +172,7 @@ async function* sse(response) {
 async function run({ text = "", view = "", label = "", silent = false } = {}) {
   const token = els.token.value.trim();
   const agent = els.agent.value;
-  if (!token) {
+  if (!token && !session.user) {
     if (!silent) bubble("error", "Enter the gateway token (AGUI_GATEWAY_TOKEN) first.", "not sent");
     viewsHint("Enter the gateway token to load this agent's views.");
     return;
@@ -172,13 +194,18 @@ async function run({ text = "", view = "", label = "", silent = false } = {}) {
 
   let reply = null;
   let replyText = "";
+  let snapshot = null;
   try {
     const response = await fetch(`/agui/${encodeURIComponent(agent)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "text/event-stream",
-                 "Authorization": `Bearer ${token}` },
+                 ...(token ? { "Authorization": `Bearer ${token}` } : {}) },
       body: JSON.stringify(input),
     });
+    if (response.status === 401 && session.login_enabled && !token) {
+      location.assign("/login?e=expired");
+      return;
+    }
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}));
       throw new Error(`HTTP ${response.status}: ${detail.detail || response.statusText}`);
@@ -193,6 +220,7 @@ async function run({ text = "", view = "", label = "", silent = false } = {}) {
             if (silent) return;
           }
           if (!silent) renderState(evt.snapshot);
+          snapshot = evt.snapshot;
           break;
         case "TEXT_MESSAGE_START":
           if (!silent) reply = bubble("assistant", "", agent);
@@ -205,6 +233,7 @@ async function run({ text = "", view = "", label = "", silent = false } = {}) {
           if (!silent && replyText) {
             t.messages.push({ id: evt.messageId || uid("msg"), role: "assistant", content: replyText });
           }
+          if (!silent && reply) audienceLink(reply.parentElement, snapshot);
           break;
         case "RUN_ERROR":
           if (!silent) bubble("error", evt.message || "run failed", `RUN_ERROR ${evt.code || ""}`.trim());
@@ -254,5 +283,21 @@ els.composer.addEventListener("submit", (e) => {
 });
 els.clearLog.addEventListener("click", () => els.log.replaceChildren());
 
+els.signout.addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST" }).catch(() => {});
+  location.assign("/login?e=out");
+});
+
+async function loadSession() {
+  try {
+    const r = await fetch("/session", { headers: { "Accept": "application/json" } });
+    if (r.ok) session = await r.json();
+  } catch { /* offline: stay in token mode */ }
+  const signedIn = Boolean(session.user);
+  els.who.hidden = !signedIn;
+  els.tokenField.hidden = signedIn;
+  els.whoName.textContent = signedIn ? `Signed in as ${session.user}` : "";
+}
+
 emptyNote();
-loadViews();
+loadSession().then(loadViews);

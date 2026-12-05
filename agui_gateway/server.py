@@ -2,8 +2,15 @@
 
     POST /agui/{agent}     body: AG-UI RunAgentInput; response: AG-UI event stream (SSE)
     GET  /healthz          liveness only, no data
-    GET  /                 the dashboard page (static; holds no data, needs the token to do anything)
+    GET  /                 the dashboard page (static; holds no data). With login configured,
+                           redirects to /login until signed in
     GET  /ui/{asset}       its script and stylesheet, from a fixed list
+    GET  /login, POST /login, POST /logout, GET /session
+                           password login (`auth.py`): signed HttpOnly cookie, throttled
+    GET  /export.csv       ?brand=&stages= : hashed customer list for ad retargeting (`crm.export`)
+
+Every data route takes either the bearer token (AGUI_GATEWAY_TOKEN, for scripts) or a signed-in
+session cookie (the dashboard, same-origin only).
 
 Choosing a view, in order:
   1. `forwardedProps.view` (+ `forwardedProps.params`), for a dashboard button;
@@ -29,8 +36,10 @@ What phase 0 refuses, and how:
 from __future__ import annotations
 
 import hmac
+import html
 import logging
 import shlex
+import urllib.parse
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -52,9 +61,10 @@ from ag_ui.core import (
 )
 from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from . import views as views_mod
+from . import auth
 from .config import GatewaySettings, gateway_token
 
 log = logging.getLogger("agui_gateway")
@@ -73,17 +83,53 @@ PAGE_HEADERS = {
     "X-Frame-Options": "DENY",
     "Cache-Control": "no-store",
 }
+#: The login page is the one place a form may post (to itself).
+LOGIN_HEADERS = {**PAGE_HEADERS,
+                 "Content-Security-Policy": PAGE_HEADERS["Content-Security-Policy"].replace(
+                     "form-action 'none'", "form-action 'self'")}
+#: `?e=` codes on /login -> the one fixed sentence shown. Nothing from the request is echoed.
+LOGIN_MESSAGES = {
+    "bad": "Wrong username or password.",
+    "locked": "Too many wrong attempts. Try again in 15 minutes.",
+    "off": "Login is not configured on this server yet (python -m agui_gateway.set_password).",
+    "out": "Signed out.",
+    "expired": "Your session ended. Sign in again.",
+}
 
 
-def _authorise(authorization: str | None) -> None:
+def _client(request: Request) -> str:
+    """Cloudflare's view of the client when it is there (the gateway listens on loopback, so the
+    tunnel is the only way in), else the socket peer."""
+    return (request.headers.get("cf-connecting-ip") or
+            (request.client.host if request.client else "") or "unknown")
+
+
+def _same_origin(request: Request) -> None:
+    """Cookie-authenticated writes and runs must come from this site's own page."""
+    origin = request.headers.get("origin")
+    if origin and urllib.parse.urlsplit(origin).netloc != request.headers.get("host", ""):
+        raise HTTPException(403, "cross-origin request refused")
+
+
+def _authorise(authorization: str | None, request: Request | None = None) -> str:
+    """A bearer token (scripts, tests) or a signed-in session cookie (the dashboard). Neither
+    configured: 503 for everything. Returns who: "token" or the username."""
     expected = gateway_token()
-    if not expected:
+    login = auth.LoginConfig.from_env()
+    if not expected and not login.enabled:
         raise HTTPException(503, "AGUI_GATEWAY_TOKEN is not configured; the gateway serves nothing")
-    scheme, _, supplied = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip().encode(),
-                                                             expected.encode()):
+    if authorization or request is None:
+        scheme, _, supplied = (authorization or "").partition(" ")
+        if expected and scheme.lower() == "bearer" and hmac.compare_digest(
+                supplied.strip().encode(), expected.encode()):
+            return "token"
         raise HTTPException(401, "missing or wrong bearer token",
                             headers={"WWW-Authenticate": "Bearer"})
+    user = auth.session_user(login, request.cookies.get(auth.COOKIE))
+    if not user:
+        raise HTTPException(401, "sign in first", headers={"WWW-Authenticate": "Bearer"})
+    _same_origin(request)
+    return user
 
 
 def _last_user_text(run: RunAgentInput) -> str:
@@ -136,10 +182,83 @@ def create_app(settings: GatewaySettings | None = None, *,
     def healthz() -> dict[str, Any]:
         return {"ok": True, "phase": 0, "read_only": True}
 
+    throttle = auth.Throttle()
+
+    def signed_in(request: Request) -> str:
+        return auth.session_user(auth.LoginConfig.from_env(), request.cookies.get(auth.COOKIE))
+
     @app.get("/")
-    def dashboard() -> Response:
+    def dashboard(request: Request) -> Response:
+        login = auth.LoginConfig.from_env()
+        if login.enabled and not signed_in(request):
+            return RedirectResponse("/login", status_code=303)
         return Response((STATIC / "index.html").read_bytes(), media_type="text/html; charset=utf-8",
                         headers=PAGE_HEADERS)
+
+    @app.get("/login")
+    def login_page(request: Request, e: str = "") -> Response:
+        login = auth.LoginConfig.from_env()
+        if login.enabled and signed_in(request):
+            return RedirectResponse("/", status_code=303)
+        message = LOGIN_MESSAGES.get(e, "") or ("" if login.enabled else LOGIN_MESSAGES["off"])
+        page = (STATIC / "login.html").read_text().replace(
+            "<!--MESSAGE-->", f'<p class="login-msg" role="alert">{html.escape(message)}</p>'
+            if message else "")
+        return Response(page, media_type="text/html; charset=utf-8", headers=LOGIN_HEADERS)
+
+    @app.post("/login")
+    async def login_submit(request: Request) -> Response:
+        _same_origin(request)
+        login = auth.LoginConfig.from_env()
+        if not login.enabled:
+            return RedirectResponse("/login?e=off", status_code=303)
+        client = _client(request)
+        if throttle.locked(client):
+            return RedirectResponse("/login?e=locked", status_code=303)
+        form = urllib.parse.parse_qs((await request.body())[:4096].decode("utf-8", "replace"))
+        user = (form.get("username") or [""])[0].strip()
+        password = (form.get("password") or [""])[0]
+        if not auth.check_login(login, user, password):
+            throttle.fail(client)
+            log.warning("dashboard login failed from %s", client)
+            return RedirectResponse(
+                "/login?e=" + ("locked" if throttle.locked(client) else "bad"), status_code=303)
+        throttle.succeed(client)
+        value, max_age = auth.make_session(login)
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(auth.COOKIE, value, max_age=max_age, httponly=True,
+                            secure=login.secure, samesite="strict", path="/")
+        log.info("dashboard login for %s from %s", user, client)
+        return response
+
+    @app.post("/logout")
+    def logout(request: Request) -> Response:
+        _same_origin(request)
+        response = RedirectResponse("/login?e=out", status_code=303)
+        response.delete_cookie(auth.COOKIE, path="/")
+        return response
+
+    @app.get("/session")
+    def session(request: Request) -> Response:
+        login = auth.LoginConfig.from_env()
+        return JSONResponse({"login_enabled": login.enabled, "user": signed_in(request)},
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/export.csv")
+    def export_csv(request: Request, brand: str = "", stages: str = "",
+                   authorization: str | None = Header(default=None)) -> Response:
+        who = _authorise(authorization, request)
+        from crm.build import BuildError, crm_db_path  # noqa: PLC0415 - stdlib-only
+        from crm.export import build_audience  # noqa: PLC0415
+        try:
+            audience = build_audience(crm_db_path(), brand, stages)
+        except (BuildError, ValueError) as exc:
+            return Response(str(exc)[:300], status_code=400, media_type="text/plain")
+        log.info("audience export by %s: %s %s, %d rows", who, audience.brand,
+                 "+".join(audience.stages), audience.rows)
+        return Response(audience.csv_text, media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="{audience.filename}"',
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/ui/{asset}")
     def ui_asset(asset: str) -> Response:
@@ -151,7 +270,7 @@ def create_app(settings: GatewaySettings | None = None, *,
     @app.post("/agui/{agent}")
     async def run_agent(agent: str, run: RunAgentInput, request: Request,
                         authorization: str | None = Header(default=None)) -> StreamingResponse:
-        _authorise(authorization)
+        _authorise(authorization, request)
         if agent not in registry:
             raise HTTPException(404, f"unknown agent; available: {', '.join(sorted(registry))}")
         encoder = EventEncoder(accept=request.headers.get("accept"))

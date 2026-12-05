@@ -247,6 +247,20 @@ def crm_views() -> dict[str, View]:
         moved = sum(m["count"] for m in data["moves"])
         return data, f"Contacts: {totals}. {moved} stage move(s) since {since}."
 
+    async def audience(params: dict[str, str]) -> ViewResult:
+        from urllib.parse import urlencode  # noqa: PLC0415
+        from crm.export import build_audience  # noqa: PLC0415
+        brand, stages = params.get("brand", "").strip(), params.get("stages", "").strip()
+        a = await call(build_audience, crm_db_path(), brand, stages)
+        data = {**a.summary(),
+                "download": "/export.csv?" + urlencode({"brand": a.brand,
+                                                        "stages": ",".join(a.stages)})}
+        left_out = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in a.excluded.items() if v)
+        summary = (f"{a.rows} hashed email(s) for {a.brand} ({', '.join(a.stages)})"
+                   + (f"; left out: {left_out}" if left_out else "")
+                   + (". Under Meta's 100-person minimum." if a.rows < 100 else "."))
+        return data, summary
+
     return {v.name: v for v in (
         View("contacts", "contacts by brand and stage, most recent stage change first",
              ("brand", "stage", "limit"), contacts),
@@ -254,6 +268,9 @@ def crm_views() -> dict[str, View]:
              ("email", "contact_id", "brand", "limit"), contact),
         View("stages", "contacts per stage now, and stage moves since a day", ("brand", "since"),
              stages),
+        View("audience", "retargeting file: SHA-256 hashed emails for a brand and stages "
+             "(unsubscribed, disputed, refunded and fraud-flagged left out)",
+             ("brand", "stages"), audience),
     )}
 
 

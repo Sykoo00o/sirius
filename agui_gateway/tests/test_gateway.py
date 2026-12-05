@@ -111,7 +111,8 @@ def test_unknown_agent_is_404():
 def test_only_these_routes_exist():
     routes = {(r.path, tuple(sorted(r.methods))) for r in create_app().routes if hasattr(r, "methods")}
     assert routes == {("/healthz", ("GET",)), ("/agui/{agent}", ("POST",)), ("/", ("GET",)),
-                      ("/ui/{asset}", ("GET",))}
+                      ("/ui/{asset}", ("GET",)), ("/login", ("GET",)), ("/login", ("POST",)),
+                      ("/logout", ("POST",)), ("/session", ("GET",)), ("/export.csv", ("GET",))}
 
 
 # ---- dashboard page ---------------------------------------------------------
@@ -352,7 +353,7 @@ def crm_env(monkeypatch, tmp_path):
 def test_crm_help_lists_its_views():
     evts = events(client().post("/agui/crm", json=run_body("help"), headers=AUTH))
     assert [v["name"] for v in evts[2]["snapshot"]["data"]["views"]] == \
-        ["contacts", "contact", "stages"]
+        ["contacts", "contact", "stages", "audience"]
 
 
 def test_crm_contacts_view(crm_env):

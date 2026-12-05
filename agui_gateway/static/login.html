@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign in · Sirius CRM</title>
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="brand">
+      <span class="dot" aria-hidden="true"></span>
+      <h1>Sirius Agents</h1>
+    </div>
+    <!--MESSAGE-->
+    <form method="post" action="/login" class="login-form">
+      <label class="field">
+        <span>Username</span>
+        <input name="username" type="text" autocomplete="username" required autofocus spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>
